@@ -45,7 +45,8 @@
           "backgroundColor": "#e7f3df"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {

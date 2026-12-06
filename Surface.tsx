@@ -53,7 +53,7 @@ export function Surface({ elevation = 0, primaryColor = '#6750A4', tinted = true
     <View style={[getElevation(elevation), { backgroundColor }, radiusStyle, outerStyle]} {...rest}>
       <View style={[{ overflow: 'hidden' }, radiusStyle, innerStyle]}>
         {tint > 0 && (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { backgroundColor: primaryColor, opacity: tint }]} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: primaryColor, opacity: tint }]} />
         )}
         {children}
       </View>

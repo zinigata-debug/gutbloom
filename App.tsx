@@ -4220,34 +4220,23 @@ function BlinkingFlora(props) {
   );
 }
 
-// Flora that stays perfectly still: only her eyes move. She blinks and glances
-// around now and then, like she's taking in the screen.
-const GLANCES = [{ x: 0, y: 0 }, { x: -3, y: 0 }, { x: 3, y: -1 }, { x: 0, y: 2 }, { x: 2.5, y: 1.5 }, { x: -2.5, y: -1 }];
+// Flora that stays perfectly still and just blinks. She holds the viewer's gaze:
+// no glancing left and right, which read as restless rather than alive.
 function LookingFlora(props) {
   const [blink, setBlink] = useState(false);
-  const [look, setLook] = useState(GLANCES[0]);
   useEffect(() => {
     if (_reduceMotion) return;
-    let blinkTimer, openTimer, lookTimer;
+    let blinkTimer, openTimer;
     const scheduleBlink = () => {
       blinkTimer = setTimeout(() => {
         setBlink(true);
         openTimer = setTimeout(() => { setBlink(false); scheduleBlink(); }, 140);
       }, 2400 + Math.random() * 2600);
     };
-    // Alternate between a glance away and looking back at the user.
-    let away = false;
-    const scheduleLook = () => {
-      lookTimer = setTimeout(() => {
-        away = !away;
-        setLook(away ? GLANCES[1 + Math.floor(Math.random() * (GLANCES.length - 1))] : GLANCES[0]);
-        scheduleLook();
-      }, away ? 900 + Math.random() * 700 : 1600 + Math.random() * 1800);
-    };
-    scheduleBlink(); scheduleLook();
-    return () => { clearTimeout(blinkTimer); clearTimeout(openTimer); clearTimeout(lookTimer); };
+    scheduleBlink();
+    return () => { clearTimeout(blinkTimer); clearTimeout(openTimer); };
   }, []);
-  return <Flora {...props} blink={blink} look={look} />;
+  return <Flora {...props} blink={blink} />;
 }
 
 // Branded launch animation: Flora springs in and breathes while a ring of
@@ -4336,7 +4325,7 @@ function WelcomeScreen({ onCreate, onLogin, onSkip, t }) {
   return (
     <SafeAreaProvider>
     <LinearGradient colors={['#d9efd0', '#f4f7f2', '#fdeedd']} locations={[0, 0.55, 1]} style={{ flex: 1 }}>
-      <StatusBar barStyle="dark-content" backgroundColor="#d9efd0" />
+      <StatusBar barStyle="dark-content" />
       <SafeAreaViewSC style={{ flex: 1 }} edges={['top', 'bottom', 'left', 'right']}>
         {bubbles.map((bb, i) => {
           const y = drift.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, i % 2 ? 14 : -14, 0] });
@@ -6927,7 +6916,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
     <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
+      <StatusBar barStyle="dark-content" />
       {/* Home is the default tab so it's always mounted; the others mount lazily on first visit
           and then stay alive (hidden) so switching back is instant. Each is a memoized element,
           so tapping a tab doesn't re-render the hidden screens. */}
@@ -7064,7 +7053,7 @@ function ConsentScreen({ onAccept, lang, t }) {
   return (
     <SafeAreaProvider>
     <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
+      <StatusBar barStyle="dark-content" />
       <View style={{ flex: 1, padding: 20 }}>
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ alignItems: 'center', marginBottom: 18 }}>
@@ -7183,7 +7172,7 @@ function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, onBa
   return (
     <SafeAreaProvider>
     <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={{ flex: 1, padding: 20 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 6 }}>
         <View style={{ width: 32, height: 32, justifyContent: 'center', marginLeft: -4 }}>
