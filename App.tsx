@@ -4312,7 +4312,7 @@ function SplashScreen({ t }) {
 // First screen for anyone not signed in: sign in, create an account, or skip
 // straight into onboarding. Flora sits still (only her eyes move) while dots orbit
 // her and colour bubbles drift in a soft gradient; the copy and buttons stagger in underneath.
-function WelcomeScreen({ onCreate, onLogin, onSkip, t }) {
+function WelcomeScreen({ onCreate, onSkip, t }) {
   const enter = useRef(new Animated.Value(_reduceMotion ? 1 : 0)).current;
   const drift = useRef(new Animated.Value(0)).current;
   const orbit = useRef(new Animated.Value(0)).current;
@@ -4385,11 +4385,8 @@ function WelcomeScreen({ onCreate, onLogin, onSkip, t }) {
           <Animated.View style={slide(rows[3])}>
             <TouchableOpacity onPress={onCreate} activeOpacity={0.85} accessibilityRole="button" style={{ borderRadius: 18, overflow: 'hidden' }}>
               <LinearGradient colors={['#5fa865', '#3f7f47']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingVertical: 17, alignItems: 'center' }}>
-                <Text style={{ fontSize: 17, fontWeight: '700', color: '#ffffff' }}>{t('welcome_create')}</Text>
+                <Text style={{ fontSize: 17, fontWeight: '700', color: '#ffffff' }}>{t('auth_cta_account')}</Text>
               </LinearGradient>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={onLogin} activeOpacity={0.8} accessibilityRole="button" style={{ marginTop: 12, backgroundColor: '#ffffff', borderWidth: 2, borderColor: THEME.primary, borderRadius: 18, paddingVertical: 15, alignItems: 'center' }}>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: THEME.primaryDark }}>{t('welcome_login')}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={onSkip} accessibilityRole="button" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={{ marginTop: 16, alignItems: 'center' }}>
               <Text style={{ fontSize: 14, fontWeight: '600', color: THEME.textMuted }}>{t('welcome_skip')}</Text>
@@ -6898,7 +6895,7 @@ export default function App() {
     // state skips onboarding, and a new one continues into it.
     return <SafeAreaProvider style={{ flex: 1 }}>
     <AuthModal visible={modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
-    <WelcomeScreen t={t} onCreate={() => setModal({ type: 'account', mode: 'signup' })} onLogin={() => setModal({ type: 'account', mode: 'login' })} onSkip={() => setWelcomeDismissed(true)} />
+    <WelcomeScreen t={t} onCreate={() => setModal({ type: 'account', mode: 'auth' })} onSkip={() => setWelcomeDismissed(true)} />
     </SafeAreaProvider>;
   }
 
