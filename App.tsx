@@ -36,6 +36,7 @@ import { FERMENTATION_I18N, PATTERN_I18N, RECIPES_I18N, SWAPS_I18N, GROUPS_I18N,
 import { getElevation } from './elevation';
 import { Surface } from './Surface';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { reportCrash } from './crashReports';
 import { buyPlan, configureStore, forgetUser, getPremiumPlans, hasPremium, isStoreAvailable, managementURL, onCustomerInfo, refreshCustomerInfo, restorePremium, storeUnavailableReason } from './purchases';
 
@@ -6314,7 +6315,11 @@ class ErrorBoundary extends React.Component<{ children?: any }, { error: any }> 
             {tG('crash_body')}
           </Text>
           <TouchableOpacity
-            onPress={() => this.setState({ error: null })}
+            onPress={() => {
+              // A real restart where the platform allows one (a build with
+              // expo-updates); in Expo Go this throws, so fall back to re-rendering.
+              Updates.reloadAsync().catch(() => this.setState({ error: null }));
+            }}
             accessibilityRole="button"
             style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 28 }]}
           >
