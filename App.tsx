@@ -85,6 +85,10 @@ const STRINGS = {
     account_delete_confirm: 'Yes, delete everything', account_deleted: 'Your account and data have been deleted.',
     account_delete_failed: "Couldn't delete your account. Check your connection and try again.",
     auth_title_login: 'Welcome back', auth_title_signup: 'Create your account', auth_title_reset: 'Reset password',
+    auth_title_any: 'Your GutBloom account',
+    auth_sub_any: 'Enter your email and a password. If you already have an account we sign you in — if not, we create one.',
+    auth_err_wrong_password: 'This email already has an account, but that password is not right. Try again, or reset it below.',
+    auth_cta_account: 'Sign in or create an account',
     auth_sub_login: 'Sign in to sync your gut journey across devices.',
     auth_sub_signup: 'Your data stays yours — an account backs it up and keeps it in sync.',
     auth_sub_reset: "Enter your email and we'll send you a reset link.",
@@ -628,6 +632,10 @@ const STRINGS = {
     account_delete_confirm: 'Ja, alles löschen', account_deleted: 'Dein Konto und deine Daten wurden gelöscht.',
     account_delete_failed: 'Konto konnte nicht gelöscht werden. Prüfe deine Verbindung und versuche es erneut.',
     auth_title_login: 'Willkommen zurück', auth_title_signup: 'Konto erstellen', auth_title_reset: 'Passwort zurücksetzen',
+    auth_title_any: 'Dein GutBloom-Konto',
+    auth_sub_any: 'Gib deine E-Mail-Adresse und ein Passwort ein. Wenn du schon ein Konto hast, melden wir dich an — wenn nicht, legen wir eines an.',
+    auth_err_wrong_password: 'Für diese E-Mail gibt es schon ein Konto, aber das Passwort stimmt nicht. Versuch es noch einmal oder setze es unten zurück.',
+    auth_cta_account: 'Anmelden oder Konto anlegen',
     auth_sub_login: 'Melde dich an, um deine Darm-Reise geräteübergreifend zu synchronisieren.',
     auth_sub_signup: 'Deine Daten bleiben deine — ein Konto sichert und synchronisiert sie.',
     auth_sub_reset: 'Gib deine E-Mail ein und wir senden dir einen Link zum Zurücksetzen.',
@@ -1124,6 +1132,10 @@ const STRINGS = {
     account_delete_confirm: 'Sí, eliminar todo', account_deleted: 'Tu cuenta y tus datos se han eliminado.',
     account_delete_failed: 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.',
     auth_title_login: 'Bienvenido de nuevo', auth_title_signup: 'Crea tu cuenta', auth_title_reset: 'Restablecer contraseña',
+    auth_title_any: 'Tu cuenta de GutBloom',
+    auth_sub_any: 'Introduce tu correo y una contraseña. Si ya tienes una cuenta, te conectamos; si no, la creamos.',
+    auth_err_wrong_password: 'Este correo ya tiene una cuenta, pero esa contraseña no es correcta. Vuelve a intentarlo o restablécela abajo.',
+    auth_cta_account: 'Iniciar sesión o crear una cuenta',
     auth_sub_login: 'Inicia sesión para sincronizar tu progreso entre dispositivos.',
     auth_sub_signup: 'Tus datos son tuyos: una cuenta los respalda y los mantiene sincronizados.',
     auth_sub_reset: 'Introduce tu correo y te enviaremos un enlace para restablecerla.',
@@ -1620,6 +1632,10 @@ const STRINGS = {
     account_delete_confirm: 'Oui, tout supprimer', account_deleted: 'Ton compte et tes données ont été supprimés.',
     account_delete_failed: 'Impossible de supprimer le compte. Vérifie ta connexion et réessaie.',
     auth_title_login: 'Bon retour', auth_title_signup: 'Crée ton compte', auth_title_reset: 'Réinitialiser le mot de passe',
+    auth_title_any: 'Ton compte GutBloom',
+    auth_sub_any: 'Saisis ton e-mail et un mot de passe. Si tu as déjà un compte, on te connecte ; sinon, on le crée.',
+    auth_err_wrong_password: 'Cette adresse a déjà un compte, mais ce mot de passe n\'est pas le bon. Réessaie, ou réinitialise-le ci-dessous.',
+    auth_cta_account: 'Se connecter ou créer un compte',
     auth_sub_login: 'Connecte-toi pour synchroniser ton parcours sur tous tes appareils.',
     auth_sub_signup: 'Tes données restent les tiennes — un compte les sauvegarde et les synchronise.',
     auth_sub_reset: 'Saisis ton e-mail et nous t\'enverrons un lien de réinitialisation.',
@@ -2116,6 +2132,10 @@ const STRINGS = {
     account_delete_confirm: 'Sì, elimina tutto', account_deleted: 'Il tuo account e i tuoi dati sono stati eliminati.',
     account_delete_failed: "Impossibile eliminare l'account. Controlla la connessione e riprova.",
     auth_title_login: 'Bentornato', auth_title_signup: 'Crea il tuo account', auth_title_reset: 'Reimposta password',
+    auth_title_any: 'Il tuo account GutBloom',
+    auth_sub_any: 'Inserisci la tua e-mail e una password. Se hai già un account ti facciamo accedere, altrimenti lo creiamo.',
+    auth_err_wrong_password: 'Questa e-mail ha già un account, ma la password non è corretta. Riprova oppure reimpostala qui sotto.',
+    auth_cta_account: 'Accedi o crea un account',
     auth_sub_login: 'Accedi per sincronizzare il tuo percorso su tutti i dispositivi.',
     auth_sub_signup: 'I tuoi dati restano tuoi — un account li salva e li mantiene sincronizzati.',
     auth_sub_reset: 'Inserisci la tua email e ti invieremo un link per reimpostarla.',
@@ -10178,11 +10198,15 @@ function AuthSentScreen({ email, variant = 'signup', onBackToLogin, onContinue, 
 // success is handled by the App's onAuthStateChange listener (toast + ownerId
 // backfill), so on success we simply close.
 function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
+  // One screen for both cases: the user types an email and a password, and the app
+  // works out whether that address already has an account (see submit). 'reset' is
+  // the only other screen. We never ask the backend "does this email exist" — that
+  // question, answerable by anyone holding the app's public key, would leak who has
+  // a gut-health account.
+  const [mode, setMode] = useState('auth');     // 'auth' | 'reset'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');   // signup: confirm-password field
-  const [showPw, setShowPw] = useState(false);  // eye toggle for password fields
+  const [showPw, setShowPw] = useState(false);  // eye toggle for the password field
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(''); // success message (reset sent)
@@ -10192,10 +10216,11 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   // Reset transient state whenever the modal is opened or closed. On open, honor
   // the requested starting mode (e.g. nudges open straight on "Create account").
   useEffect(() => {
-    if (visible) { setMode(initialMode || 'login'); }
-    else { setMode('login'); setEmail(''); setPassword(''); setConfirm(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
+    // Callers still ask for 'signup' or 'login'; both now land on the same screen.
+    if (visible) { setMode(initialMode === 'reset' ? 'reset' : 'auth'); }
+    else { setMode('auth'); setEmail(''); setPassword(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
   }, [visible]);
-  useEffect(() => { setError(''); setNotice(''); setConfirm(''); setShowPw(false); setSentEmail(''); }, [mode]);
+  useEffect(() => { setError(''); setNotice(''); setShowPw(false); setSentEmail(''); }, [mode]);
 
   // If the user signs in successfully, the App listener fires and we close.
   useEffect(() => { if (visible && user) onClose(); }, [user, visible]);
@@ -10237,16 +10262,29 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
       if (!password) { setError(t('auth_err_empty')); return; }
       if (password.length < 6) { setError(t('auth_err_password_short')); return; }
     }
-    if (mode === 'signup' && password !== confirm) { setError(t('auth_err_mismatch')); return; }
     setBusy(true);
     try {
-      if (mode === 'login') {
-        const { error: err } = await supabase.auth.signInWithPassword({ email: em, password });
+      if (mode === 'auth') {
+        // Try to register first. Supabase answers in a way that tells us whether the
+        // address is already taken — either an "already registered" error, or (with
+        // email confirmation on) a user object with no identities and no mail sent.
+        const { data, error: err } = await supabase.auth.signUp({ email: em, password });
+        const taken = (err && /already registered|already been registered|user already exists/i.test(err.message || ''))
+          || (!err && data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
+        if (taken) {
+          // Known address: treat what they typed as their existing password.
+          const { error: signInErr } = await supabase.auth.signInWithPassword({ email: em, password });
+          if (signInErr) {
+            setError(/invalid login credentials/i.test(signInErr.message || '')
+              ? t('auth_err_wrong_password')
+              : friendlyAuthError(signInErr, t));
+            return;
+          }
+          return;   // success → the App listener closes the modal
+        }
         if (err) { setError(friendlyAuthError(err, t)); return; }
-        // success → App listener closes the modal
-      } else if (mode === 'signup') {
-        const { error: err } = await supabase.auth.signUp({ email: em, password });
-        if (err) { setError(friendlyAuthError(err, t)); return; }
+        // New account. With email confirmation off we are already signed in.
+        if (data && data.session) return;
         pendingLoginRef.current = { email: em, password };
         setContinueError('');
         setSentVariant('signup'); setSentEmail(em); // show the full-screen confirmation with Flora
@@ -10262,9 +10300,9 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
     }
   };
 
-  const title = mode === 'signup' ? t('auth_title_signup') : mode === 'reset' ? t('auth_title_reset') : t('auth_title_login');
-  const subtitle = mode === 'signup' ? t('auth_sub_signup') : mode === 'reset' ? t('auth_sub_reset') : t('auth_sub_login');
-  const cta = mode === 'signup' ? t('sign_up') : mode === 'reset' ? t('auth_send_reset') : t('sign_in');
+  const title = mode === 'reset' ? t('auth_title_reset') : t('auth_title_any');
+  const subtitle = mode === 'reset' ? t('auth_sub_reset') : t('auth_sub_any');
+  const cta = mode === 'reset' ? t('auth_send_reset') : t('continue');
   const inputStyle = { backgroundColor: '#f0f4f0', borderRadius: 12, padding: 14, fontSize: 16, marginTop: 6 };
 
   // A password input with a show/hide eye button. Called as a function (not a
@@ -10296,7 +10334,7 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaViewSC style={{ flex: 1, backgroundColor: '#fafbfa' }}>
         {sentEmail ? (
-          <AuthSentScreen email={sentEmail} variant={sentVariant} onClose={onClose} onBackToLogin={() => { setSentEmail(''); setMode('login'); }} onContinue={sentVariant === 'signup' ? () => signInAfterConfirm(false) : null} continueBusy={continueBusy} continueError={continueError} t={t} />
+          <AuthSentScreen email={sentEmail} variant={sentVariant} onClose={onClose} onBackToLogin={() => { setSentEmail(''); setMode('auth'); }} onContinue={sentVariant === 'signup' ? () => signInAfterConfirm(false) : null} continueBusy={continueBusy} continueError={continueError} t={t} />
         ) : (
         <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: '#f0f4f0' }}>
@@ -10321,16 +10359,11 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
 
             {mode !== 'reset' && pwField({
               label: t('auth_password'), value: password, onChange: setPassword,
-              ph: t('auth_password_ph'), tc: mode === 'signup' ? 'newPassword' : 'password',
-              onSubmit: mode === 'signup' ? undefined : submit, returnKey: mode === 'signup' ? 'next' : 'go',
-            })}
-            {mode === 'signup' && pwField({
-              label: t('auth_confirm_password'), value: confirm, onChange: setConfirm,
-              ph: t('auth_confirm_password_ph'), tc: 'newPassword',
+              ph: t('auth_password_ph'), tc: 'password',
               onSubmit: submit, returnKey: 'go',
             })}
 
-            {mode === 'login' && (
+            {mode !== 'reset' && (
               <TouchableOpacity onPress={() => setMode('reset')} accessibilityRole="button" style={{ alignSelf: 'flex-end', marginTop: 10 }}>
                 <Text style={{ fontSize: 13, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_forgot')}</Text>
               </TouchableOpacity>
@@ -10343,18 +10376,8 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnPrimaryText}>{cta}</Text>}
             </TouchableOpacity>
 
-            {mode === 'login' && (
-              <TouchableOpacity onPress={() => setMode('signup')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
-                <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_to_signup')}</Text>
-              </TouchableOpacity>
-            )}
-            {mode === 'signup' && (
-              <TouchableOpacity onPress={() => setMode('login')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
-                <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_to_login')}</Text>
-              </TouchableOpacity>
-            )}
             {mode === 'reset' && (
-              <TouchableOpacity onPress={() => setMode('login')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
+              <TouchableOpacity onPress={() => setMode('auth')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
                 <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_back_to_login')}</Text>
               </TouchableOpacity>
             )}
@@ -10496,14 +10519,9 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
               <View style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0 }]}>
                 <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('account')}</Text>
                 <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2, marginBottom: 14 }}>{t('account_sub')}</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <TouchableOpacity onPress={() => onOpenAccount('login')} accessibilityRole="button" style={[s.btnSecondary, { flex: 1 }]}>
-                    <Text style={s.btnSecondaryText}>{t('sign_in')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => onOpenAccount('signup')} accessibilityRole="button" style={[s.btnPrimary, { flex: 1, marginTop: 0 }]}>
-                    <Text style={s.btnPrimaryText}>{t('sign_up')}</Text>
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity onPress={() => onOpenAccount('auth')} accessibilityRole="button" style={[s.btnPrimary, { marginTop: 0 }]}>
+                  <Text style={s.btnPrimaryText}>{t('auth_cta_account')}</Text>
+                </TouchableOpacity>
               </View>
             )}
             {isPremium ? (
