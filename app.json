@@ -50,6 +50,10 @@
     "extra": {
       "eas": {
         "projectId": "06a91f2b-c11a-411b-92bc-666c9a4e2661"
+      },
+      "revenueCat": {
+        "ios": "",
+        "android": ""
       }
     },
     "owner": "zinigata"

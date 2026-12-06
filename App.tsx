@@ -35,6 +35,7 @@ import { SafeAreaProvider, SafeAreaView as SafeAreaViewSC, useSafeAreaInsets } f
 import { FERMENTATION_I18N, PATTERN_I18N, RECIPES_I18N, SWAPS_I18N, GROUPS_I18N, LIGHTEN_TIPS } from './translations_medical';
 import { getElevation } from './elevation';
 import { Surface } from './Surface';
+import { buyPlan, configureStore, forgetUser, getPremiumPlans, hasPremium, isStoreAvailable, managementURL, onCustomerInfo, refreshCustomerInfo, restorePremium, storeUnavailableReason } from './purchases';
 
 // Keep the native launch splash (configured in app.json, same #e7f3df background)
 // visible until our JS splash mounts. Without this, the OS hides its splash the
@@ -43,6 +44,17 @@ import { Surface } from './Surface';
 NativeSplash.preventAutoHideAsync().catch(() => {});
 
 const { width } = Dimensions.get('window');
+
+// The legal pages linked from Settings and from the paywall. Apple and Google both
+// require a reachable privacy policy, and a paywall must link its terms — so these
+// pages have to be live before the app can be submitted. The sources live in legal/
+// in this repo: English at the root, each translation in its own folder, so a reader
+// gets the policy in the language the app is showing them.
+const LEGAL_BASE = 'https://gutly.app';
+const legalUrl = (page, lang) => `${LEGAL_BASE}${lang && lang !== 'en' ? '/' + lang : ''}/${page}`;
+
+// The store the subscription is billed through, for the renewal disclosure.
+const STORE_NAME = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
 
 // Mirrors the OS "Reduce Motion" accessibility setting. Synced once on mount in App
 // (and on change), so animation components can skip non-essential motion. Module-level
@@ -161,8 +173,6 @@ const STRINGS = {
     guide_count: '{n} questions', guide_no_results: 'No questions match that search. Try a different word or topic.',
     guide_flora_title: 'Curious about FODMAP?',
     guide_flora_sub: 'Flora has honest, clear answers to the most common questions.',
-    scan_limit_title: 'Monthly scans used up',
-    scan_limit_body: 'You have used all {n} AI scans for this month. Your allowance resets at the start of next month. In the meantime, you can still log meals by search or barcode — both unlimited.',
     paywall_includes: 'What Premium includes',
     pattern_watch: 'Worth watching', pattern_noticed: 'Noticed', pattern_good: 'Good sign',
     patterns_empty: 'Keep logging meals and how you feel. Patterns usually start to show after about a week of data.',
@@ -244,7 +254,7 @@ const STRINGS = {
     home_diagnosed: "I've been to the doctor and got diagnosed",
     home_how_it_works: 'HOW IT WORKS',
     home_how_intro: 'IBS symptoms are often set off by certain foods — but the triggers are different for everyone. GutBloom guides you through a proven two-phase method to find yours.',
-    home_step1_title: 'Log meals & how you feel', home_step1_sub: 'Quick search, barcode, or AI scan',
+    home_step1_title: 'Log meals & how you feel', home_step1_sub: 'Quick search or barcode',
     home_step2_title: 'Elimination phase', home_step2_sub: 'For 4–6 weeks you eat simple, gut-friendly foods that rarely cause trouble. This calms your gut and gives you a clear, symptom-free baseline.',
     home_step3_title: 'Reintroduction phase', home_step3_sub: 'You add foods back one at a time and watch how your body reacts — this is how you pinpoint which foods are really your triggers, and which are safe.',
     home_step4_title: 'Eat with confidence', home_step4_sub: 'Build your personal list of safe foods and known triggers, so you can enjoy meals with fewer flare-ups.',
@@ -402,8 +412,6 @@ const STRINGS = {
     paywall_sub_history: 'Free shows this week. Premium keeps your full history so you can see patterns build over months.',
     paywall_headline_export: 'Export your data for your doctor',
     paywall_sub_export: 'Generate a clean PDF of your symptoms, triggers and progress to share with your doctor or dietitian.',
-    paywall_headline_scan: 'AI meal scanning is a Premium feature',
-    paywall_sub_scan: 'Snap a photo of a meal for a quick FODMAP estimate. Premium includes 30 scans a month. Food search and barcode scanning stay free and unlimited.',
     paywall_feat_reintro: 'Full reintroduction', paywall_feat_reintro_sub: 'Test all 6 FODMAP groups, not just the first',
     paywall_feat_recipes: 'All 50+ recipes', paywall_feat_recipes_sub: 'Every elimination-safe meal, all cuisines',
     paywall_feat_scan: 'Your personal FODMAP map', paywall_feat_scan_sub: 'See exactly which foods and portions work for you',
@@ -411,10 +419,18 @@ const STRINGS = {
     paywall_feat_export: 'Doctor-ready export', paywall_feat_export_sub: 'A clean PDF of your data for appointments',
     paywall_free_note: 'Food lookup, barcode scanning, logging, GutGuide and the full elimination phase stay free — always. Premium unlocks the reintroduction journey and everything that follows.',
     paywall_best_badge: 'BEST FOR THE JOURNEY',
-    paywall_trial_note: '{price}. Cancel anytime. No ads, ever.',
     paywall_trial_btn: 'Get Premium',
-    paywall_annual_price: '€69/year · about €5.75/month',
-    paywall_monthly_price: '€8.99/month',
+    paywall_per_month: 'about {price}/month',
+    paywall_renew_note: 'Renews automatically until you cancel. Manage or cancel any time in your {store} account.',
+    paywall_restore: 'Restore purchase',
+    paywall_restore_none: 'No active subscription was found for this store account.',
+    paywall_restore_failed: 'The store could not be reached. Please try again.',
+    paywall_purchase_failed: 'The purchase could not be completed — nothing was charged.',
+    paywall_store_unavailable: 'The store cannot be reached right now, so Premium cannot be bought yet. Please try again later.',
+    paywall_store_dev: 'Purchases only work in an installed build of the app, not in Expo Go.',
+    paywall_loading_prices: 'Loading prices',
+    settings_manage_sub: 'Manage subscription',
+    settings_restore: 'Restore purchase',
     annual: 'Annual', monthly: 'Monthly',
 
     // Settings modal
@@ -496,7 +512,6 @@ const STRINGS = {
     toast_test_complete: 'Test complete',
     toast_day_logged: 'Day {n} logged',
     toast_product_logged: '{name} logged',
-    toast_ai_logged: 'AI scan logged',
     toast_welcome_premium: 'Welcome to Premium — your full journey is unlocked',
     toast_diagnosed: 'Thanks — that helps us tailor your plan',
     toast_period_started: 'Period started',
@@ -686,8 +701,6 @@ const STRINGS = {
     guide_count: '{n} Fragen', guide_no_results: 'Keine Fragen passen zur Suche. Versuch ein anderes Wort oder Thema.',
     guide_flora_title: 'Neugierig auf FODMAP?',
     guide_flora_sub: 'Flora hat ehrliche, verständliche Antworten auf die häufigsten Fragen.',
-    scan_limit_title: 'Monats-Scans aufgebraucht',
-    scan_limit_body: 'Du hast alle {n} KI-Scans dieses Monats verbraucht. Dein Kontingent wird Anfang nächsten Monats zurückgesetzt. Du kannst Mahlzeiten weiterhin per Suche oder Barcode erfassen — beide unbegrenzt.',
     paywall_includes: 'Das ist in Premium enthalten',
     pattern_watch: 'Beobachten', pattern_noticed: 'Bemerkt', pattern_good: 'Gutes Zeichen',
     patterns_empty: 'Erfasse weiter Mahlzeiten und dein Befinden. Muster zeigen sich meist nach etwa einer Woche.',
@@ -764,7 +777,7 @@ const STRINGS = {
     home_diagnosed: 'Ich war beim Arzt und habe eine Diagnose',
     home_how_it_works: 'SO FUNKTIONIERT ES',
     home_how_intro: 'RDS-Beschwerden werden oft durch bestimmte Lebensmittel ausgelöst – doch die Auslöser sind bei jedem anders. GutBloom führt dich durch eine bewährte Methode in zwei Phasen, um deine zu finden.',
-    home_step1_title: 'Mahlzeiten & Befinden erfassen', home_step1_sub: 'Schnellsuche, Barcode oder KI-Scan',
+    home_step1_title: 'Mahlzeiten & Befinden erfassen', home_step1_sub: 'Schnellsuche oder Barcode',
     home_step2_title: 'Eliminationsphase', home_step2_sub: '4–6 Wochen lang isst du einfache, magenfreundliche Lebensmittel, die selten Probleme machen. Das beruhigt deinen Darm und schafft eine klare, beschwerdefreie Ausgangsbasis.',
     home_step3_title: 'Wiedereinführungsphase', home_step3_sub: 'Du fügst Lebensmittel einzeln wieder hinzu und beobachtest, wie dein Körper reagiert – so erkennst du, welche wirklich deine Auslöser sind und welche sicher.',
     home_step4_title: 'Entspannt essen', home_step4_sub: 'Erstelle deine persönliche Liste sicherer Lebensmittel und bekannter Auslöser, damit du Mahlzeiten mit weniger Beschwerden genießen kannst.',
@@ -894,8 +907,6 @@ const STRINGS = {
     paywall_sub_history: 'Kostenlos siehst du diese Woche. Premium speichert deine vollständige Geschichte, damit du Muster über Monate hinweg beobachten kannst.',
     paywall_headline_export: 'Deine Daten für deinen Arzt exportieren',
     paywall_sub_export: 'Erstelle ein übersichtliches PDF deiner Symptome, Auslöser und Fortschritte zum Teilen mit deinem Arzt oder Ernährungsberater.',
-    paywall_headline_scan: 'KI-Mahlzeiterkennung ist eine Premium-Funktion',
-    paywall_sub_scan: 'Fotografiere eine Mahlzeit für eine schnelle FODMAP-Einschätzung. Premium enthält 30 Scans pro Monat. Lebensmittelsuche und Barcode-Scan bleiben kostenlos.',
     paywall_feat_reintro: 'Vollständige Wiedereinführung', paywall_feat_reintro_sub: 'Alle 6 FODMAP-Gruppen testen, nicht nur die erste',
     paywall_feat_recipes: 'Alle 50+ Rezepte', paywall_feat_recipes_sub: 'Jede eliminationssichere Mahlzeit aus aller Welt',
     paywall_feat_scan: 'Deine persönliche FODMAP-Karte', paywall_feat_scan_sub: 'Sieh genau, welche Lebensmittel und Mengen dir gut tun',
@@ -903,10 +914,18 @@ const STRINGS = {
     paywall_feat_export: 'Arzt-tauglicher Export', paywall_feat_export_sub: 'Ein übersichtliches PDF deiner Daten für Termine',
     paywall_free_note: 'Lebensmittelsuche, Barcode-Scan, Erfassen, GutGuide und die vollständige Eliminationsphase bleiben kostenlos — für immer. Premium schaltet die Wiedereinführung und alles, was danach kommt, frei.',
     paywall_best_badge: 'IDEAL FÜR DEN WEG',
-    paywall_trial_note: '{price}. Jederzeit kündbar. Keine Werbung, nie.',
     paywall_trial_btn: 'Premium holen',
-    paywall_annual_price: '69 €/Jahr · ca. 5,75 €/Monat',
-    paywall_monthly_price: '8,99 €/Monat',
+    paywall_per_month: 'ca. {price}/Monat',
+    paywall_renew_note: 'Verlängert sich automatisch, bis du kündigst. Jederzeit in deinem {store}-Konto verwalten oder kündigen.',
+    paywall_restore: 'Kauf wiederherstellen',
+    paywall_restore_none: 'Für dieses Store-Konto wurde kein aktives Abo gefunden.',
+    paywall_restore_failed: 'Der Store war nicht erreichbar. Bitte versuche es noch einmal.',
+    paywall_purchase_failed: 'Der Kauf konnte nicht abgeschlossen werden — es wurde nichts berechnet.',
+    paywall_store_unavailable: 'Der Store ist gerade nicht erreichbar, daher kann Premium noch nicht gekauft werden. Bitte versuche es später.',
+    paywall_store_dev: 'Käufe funktionieren nur in einer installierten Version der App, nicht in Expo Go.',
+    paywall_loading_prices: 'Preise werden geladen',
+    settings_manage_sub: 'Abo verwalten',
+    settings_restore: 'Kauf wiederherstellen',
     annual: 'Jährlich', monthly: 'Monatlich',
     settings_title: 'Einstellungen',
     settings_premium_active_sub: 'Dein vollständiger Weg ist freigeschaltet. Danke für deine Unterstützung.',
@@ -980,7 +999,6 @@ const STRINGS = {
     toast_test_complete: 'Test abgeschlossen',
     toast_day_logged: 'Tag {n} erfasst',
     toast_product_logged: '{name} erfasst',
-    toast_ai_logged: 'KI-Scan erfasst',
     toast_welcome_premium: 'Willkommen bei Premium — dein vollständiger Weg ist freigeschaltet',
     toast_diagnosed: 'Danke — das hilft uns, deinen Plan anzupassen',
     toast_period_started: 'Periode gestartet',
@@ -1162,8 +1180,6 @@ const STRINGS = {
     guide_count: '{n} preguntas', guide_no_results: 'Ninguna pregunta coincide con la búsqueda. Prueba otra palabra o tema.',
     guide_flora_title: '¿Curiosidad sobre FODMAP?',
     guide_flora_sub: 'Flora tiene respuestas honestas y claras a las preguntas más frecuentes.',
-    scan_limit_title: 'Scans mensuales agotados',
-    scan_limit_body: 'Has usado todos los {n} scans de IA de este mes. Tu cuota se renueva al inicio del mes siguiente. Mientras tanto, puedes seguir registrando comidas por búsqueda o código de barras — ambas sin límite.',
     paywall_includes: 'Qué incluye Premium',
     pattern_watch: 'A vigilar', pattern_noticed: 'Observado', pattern_good: 'Buena señal',
     patterns_empty: 'Sigue registrando comidas y cómo te sientes. Los patrones suelen aparecer tras una semana de datos.',
@@ -1240,7 +1256,7 @@ const STRINGS = {
     home_diagnosed: 'He ido al médico y tengo diagnóstico',
     home_how_it_works: 'CÓMO FUNCIONA',
     home_how_intro: 'Los síntomas del SII suelen desencadenarse por ciertos alimentos, pero los desencadenantes son distintos en cada persona. GutBloom te guía con un método probado en dos fases para encontrar los tuyos.',
-    home_step1_title: 'Registra comidas y cómo te sientes', home_step1_sub: 'Búsqueda rápida, código de barras o escáner de IA',
+    home_step1_title: 'Registra comidas y cómo te sientes', home_step1_sub: 'Búsqueda rápida o código de barras',
     home_step2_title: 'Fase de eliminación', home_step2_sub: 'Durante 4–6 semanas comes alimentos sencillos y suaves para el intestino que rara vez causan molestias. Esto calma tu intestino y crea una base clara y sin síntomas.',
     home_step3_title: 'Fase de reintroducción', home_step3_sub: 'Vuelves a añadir alimentos de uno en uno y observas cómo reacciona tu cuerpo: así identificas cuáles son realmente tus desencadenantes y cuáles son seguros.',
     home_step4_title: 'Come con confianza', home_step4_sub: 'Crea tu lista personal de alimentos seguros y desencadenantes conocidos para disfrutar de las comidas con menos brotes.',
@@ -1370,8 +1386,6 @@ const STRINGS = {
     paywall_sub_history: 'La versión gratuita muestra esta semana. Premium guarda tu historial completo para que veas patrones acumulados durante meses.',
     paywall_headline_export: 'Exporta tus datos para tu médico',
     paywall_sub_export: 'Genera un PDF limpio de tus síntomas, desencadenantes y progreso para compartir con tu médico o dietista.',
-    paywall_headline_scan: 'El escáner de comidas por IA es una función Premium',
-    paywall_sub_scan: 'Fotografía una comida para una estimación rápida de FODMAP. Premium incluye 30 escaneos al mes. La búsqueda de alimentos y el escáner de código de barras siguen siendo gratuitos.',
     paywall_feat_reintro: 'Reintroducción completa', paywall_feat_reintro_sub: 'Prueba los 6 grupos FODMAP, no solo el primero',
     paywall_feat_recipes: 'Más de 50 recetas', paywall_feat_recipes_sub: 'Todas las comidas seguras, todas las cocinas',
     paywall_feat_scan: 'Tu mapa FODMAP personal', paywall_feat_scan_sub: 'Descubre exactamente qué alimentos y porciones te sientan bien',
@@ -1379,10 +1393,18 @@ const STRINGS = {
     paywall_feat_export: 'Exportación para el médico', paywall_feat_export_sub: 'Un PDF limpio de tus datos para las consultas',
     paywall_free_note: 'La búsqueda de alimentos, el escáner de código de barras, el registro, GutGuide y la fase de eliminación completa siguen siendo gratuitos, siempre. Premium desbloquea la reintroducción y todo lo que viene después.',
     paywall_best_badge: 'IDEAL PARA EL RECORRIDO',
-    paywall_trial_note: '{price}. Cancela cuando quieras. Sin anuncios, nunca.',
     paywall_trial_btn: 'Obtener Premium',
-    paywall_annual_price: '69 €/año · unos 5,75 €/mes',
-    paywall_monthly_price: '8,99 €/mes',
+    paywall_per_month: 'unos {price}/mes',
+    paywall_renew_note: 'Se renueva automáticamente hasta que lo canceles. Gestiónalo o cancélalo cuando quieras en tu cuenta de {store}.',
+    paywall_restore: 'Restaurar compra',
+    paywall_restore_none: 'No se encontró ninguna suscripción activa en esta cuenta de la tienda.',
+    paywall_restore_failed: 'No se pudo conectar con la tienda. Inténtalo de nuevo.',
+    paywall_purchase_failed: 'No se pudo completar la compra: no se ha cobrado nada.',
+    paywall_store_unavailable: 'Ahora mismo no se puede conectar con la tienda, así que Premium todavía no se puede comprar. Inténtalo más tarde.',
+    paywall_store_dev: 'Las compras solo funcionan en una versión instalada de la app, no en Expo Go.',
+    paywall_loading_prices: 'Cargando precios',
+    settings_manage_sub: 'Gestionar suscripción',
+    settings_restore: 'Restaurar compra',
     annual: 'Anual', monthly: 'Mensual',
     settings_title: 'Ajustes',
     settings_premium_active_sub: 'Tu recorrido completo está desbloqueado. Gracias por tu apoyo.',
@@ -1456,7 +1478,6 @@ const STRINGS = {
     toast_test_complete: 'Test completo',
     toast_day_logged: 'Día {n} registrado',
     toast_product_logged: '{name} registrado',
-    toast_ai_logged: 'Escáner de IA registrado',
     toast_welcome_premium: 'Bienvenido/a a Premium — tu recorrido completo está desbloqueado',
     toast_diagnosed: 'Gracias — eso nos ayuda a personalizar tu plan',
     toast_period_started: 'Período iniciado',
@@ -1638,8 +1659,6 @@ const STRINGS = {
     guide_count: '{n} questions', guide_no_results: "Aucune question ne correspond. Essaie un autre mot ou thème.",
     guide_flora_title: 'Curieux·se sur les FODMAP ?',
     guide_flora_sub: 'Flora a des réponses honnêtes et simples aux questions les plus fréquentes.',
-    scan_limit_title: 'Scans mensuels épuisés',
-    scan_limit_body: 'Tu as utilisé tous tes {n} scans IA de ce mois. Ton quota se réinitialise en début de mois prochain. En attendant, tu peux continuer à noter des repas par recherche ou code-barres — tous deux illimités.',
     paywall_includes: 'Ce que Premium inclut',
     pattern_watch: 'À surveiller', pattern_noticed: 'Remarqué', pattern_good: 'Bon signe',
     patterns_empty: "Continue à noter tes repas et ton ressenti. Les tendances apparaissent après environ une semaine.",
@@ -1716,7 +1735,7 @@ const STRINGS = {
     home_diagnosed: 'Je suis allé(e) chez le médecin et j\'ai un diagnostic',
     home_how_it_works: 'COMMENT ÇA MARCHE',
     home_how_intro: 'Les symptômes du SII sont souvent déclenchés par certains aliments, mais les déclencheurs diffèrent d\'une personne à l\'autre. GutBloom te guide avec une méthode éprouvée en deux phases pour trouver les tiens.',
-    home_step1_title: 'Note repas & ressenti', home_step1_sub: 'Recherche rapide, code-barres ou scan IA',
+    home_step1_title: 'Note repas & ressenti', home_step1_sub: 'Recherche rapide ou code-barres',
     home_step2_title: 'Phase d\'élimination', home_step2_sub: 'Pendant 4 à 6 semaines, tu manges des aliments simples et doux pour l\'intestin qui posent rarement problème. Cela apaise ton intestin et crée une base claire, sans symptômes.',
     home_step3_title: 'Phase de réintroduction', home_step3_sub: 'Tu réintroduis les aliments un par un et observes la réaction de ton corps : c\'est ainsi que tu identifies tes vrais déclencheurs et ceux qui sont sûrs.',
     home_step4_title: 'Mange en confiance', home_step4_sub: 'Crée ta liste personnelle d\'aliments sûrs et de déclencheurs connus pour profiter des repas avec moins de crises.',
@@ -1846,8 +1865,6 @@ const STRINGS = {
     paywall_sub_history: 'La version gratuite montre cette semaine. Premium garde ton historique complet pour observer les tendances sur des mois.',
     paywall_headline_export: 'Exporte tes données pour ton médecin',
     paywall_sub_export: 'Génère un PDF clair de tes symptômes, déclencheurs et progrès à partager avec ton médecin ou diététicien(ne).',
-    paywall_headline_scan: 'Le scan de repas par IA est une fonctionnalité Premium',
-    paywall_sub_scan: 'Prends en photo un repas pour une estimation FODMAP rapide. Premium inclut 30 scans par mois. La recherche d\'aliments et le scan de codes-barres restent gratuits.',
     paywall_feat_reintro: 'Réintroduction complète', paywall_feat_reintro_sub: 'Teste les 6 groupes FODMAP, pas seulement le premier',
     paywall_feat_recipes: 'Plus de 50 recettes', paywall_feat_recipes_sub: 'Chaque repas sûr, toutes cuisines',
     paywall_feat_scan: 'Ta carte FODMAP personnelle', paywall_feat_scan_sub: 'Découvre exactement quels aliments et quelles portions te conviennent',
@@ -1855,10 +1872,18 @@ const STRINGS = {
     paywall_feat_export: 'Export médecin', paywall_feat_export_sub: 'Un PDF clair de tes données pour les consultations',
     paywall_free_note: 'La recherche d\'aliments, le scan de codes-barres, les journaux, GutGuide et la phase d\'élimination complète restent gratuits — toujours. Premium débloque la réintroduction et tout ce qui suit.',
     paywall_best_badge: 'IDÉAL POUR LE PARCOURS',
-    paywall_trial_note: '{price}. Résilie quand tu veux. Aucune pub, jamais.',
     paywall_trial_btn: 'Obtenir Premium',
-    paywall_annual_price: '69 €/an · environ 5,75 €/mois',
-    paywall_monthly_price: '8,99 €/mois',
+    paywall_per_month: 'environ {price}/mois',
+    paywall_renew_note: 'Renouvellement automatique jusqu\'à résiliation. Gère ou résilie à tout moment dans ton compte {store}.',
+    paywall_restore: 'Restaurer l\'achat',
+    paywall_restore_none: 'Aucun abonnement actif trouvé pour ce compte.',
+    paywall_restore_failed: 'Impossible de joindre la boutique. Réessaie.',
+    paywall_purchase_failed: 'L\'achat n\'a pas pu aboutir — rien n\'a été débité.',
+    paywall_store_unavailable: 'La boutique est injoignable pour le moment, Premium ne peut pas encore être acheté. Réessaie plus tard.',
+    paywall_store_dev: 'Les achats ne fonctionnent que dans une version installée de l\'app, pas dans Expo Go.',
+    paywall_loading_prices: 'Chargement des prix',
+    settings_manage_sub: 'Gérer l\'abonnement',
+    settings_restore: 'Restaurer l\'achat',
     annual: 'Annuel', monthly: 'Mensuel',
     settings_title: 'Réglages',
     settings_premium_active_sub: 'Ton parcours complet est débloqué. Merci pour ton soutien.',
@@ -1932,7 +1957,6 @@ const STRINGS = {
     toast_test_complete: 'Test terminé',
     toast_day_logged: 'Jour {n} consigné',
     toast_product_logged: '{name} consigné',
-    toast_ai_logged: 'Scan IA enregistré',
     toast_welcome_premium: 'Bienvenue dans Premium — ton parcours complet est débloqué',
     toast_diagnosed: 'Merci — ça nous aide à adapter ton plan',
     toast_period_started: 'Règles commencées',
@@ -2114,8 +2138,6 @@ const STRINGS = {
     guide_count: '{n} domande', guide_no_results: 'Nessuna domanda corrisponde alla ricerca. Prova un\'altra parola o argomento.',
     guide_flora_title: 'Curiosità sui FODMAP?',
     guide_flora_sub: 'Flora ha risposte oneste e chiare alle domande più frequenti.',
-    scan_limit_title: 'Scansioni mensili esaurite',
-    scan_limit_body: 'Hai utilizzato tutte le {n} scansioni IA di questo mese. Il tuo limite si azzera all\'inizio del mese prossimo. Nel frattempo puoi continuare a registrare pasti tramite ricerca o codice a barre — entrambi senza limite.',
     paywall_includes: 'Cosa include Premium',
     pattern_watch: 'Da osservare', pattern_noticed: 'Notato', pattern_good: 'Buon segno',
     patterns_empty: 'Continua a registrare i pasti e come ti senti. Gli schemi emergono di solito dopo circa una settimana.',
@@ -2192,7 +2214,7 @@ const STRINGS = {
     home_diagnosed: 'Sono stato/a dal medico e ho una diagnosi',
     home_how_it_works: 'COME FUNZIONA',
     home_how_intro: 'I sintomi della sindrome dell\'intestino irritabile sono spesso scatenati da certi alimenti, ma i fattori scatenanti sono diversi per ognuno. GutBloom ti guida con un metodo collaudato in due fasi per individuare i tuoi.',
-    home_step1_title: 'Registra pasti e come ti senti', home_step1_sub: 'Ricerca rapida, codice a barre o scansione IA',
+    home_step1_title: 'Registra pasti e come ti senti', home_step1_sub: 'Ricerca rapida o codice a barre',
     home_step2_title: 'Fase di eliminazione', home_step2_sub: 'Per 4–6 settimane mangi cibi semplici e leggeri per l\'intestino che raramente causano disturbi. Questo calma l\'intestino e crea una base chiara e senza sintomi.',
     home_step3_title: 'Fase di reintroduzione', home_step3_sub: 'Reintroduci gli alimenti uno alla volta e osservi come reagisce il tuo corpo: così individui quali sono davvero i tuoi fattori scatenanti e quali sono sicuri.',
     home_step4_title: 'Mangia con serenità', home_step4_sub: 'Crea la tua lista personale di cibi sicuri e fattori scatenanti noti, per goderti i pasti con meno disturbi.',
@@ -2322,8 +2344,6 @@ const STRINGS = {
     paywall_sub_history: 'La versione gratuita mostra questa settimana. Premium conserva la tua cronologia completa per osservare i pattern nel corso dei mesi.',
     paywall_headline_export: 'Esporta i tuoi dati per il medico',
     paywall_sub_export: 'Genera un PDF chiaro dei tuoi sintomi, fattori scatenanti e progressi da condividere con il tuo medico o dietista.',
-    paywall_headline_scan: 'La scansione IA dei pasti è una funzione Premium',
-    paywall_sub_scan: 'Fotografa un pasto per una stima FODMAP rapida. Premium include 30 scansioni al mese. La ricerca di alimenti e la scansione del codice a barre restano gratuite.',
     paywall_feat_reintro: 'Reintroduzione completa', paywall_feat_reintro_sub: 'Testa tutti e 6 i gruppi FODMAP, non solo il primo',
     paywall_feat_recipes: 'Oltre 50 ricette', paywall_feat_recipes_sub: 'Ogni pasto sicuro, tutte le cucine',
     paywall_feat_scan: 'La tua mappa FODMAP personale', paywall_feat_scan_sub: 'Scopri esattamente quali alimenti e porzioni fanno per te',
@@ -2331,10 +2351,18 @@ const STRINGS = {
     paywall_feat_export: 'Esportazione per il medico', paywall_feat_export_sub: 'Un PDF chiaro dei tuoi dati per gli appuntamenti',
     paywall_free_note: 'La ricerca di alimenti, la scansione del codice a barre, il registro, GutGuide e la fase di eliminazione completa restano gratuiti — per sempre. Premium sblocca la reintroduzione e tutto ciò che segue.',
     paywall_best_badge: 'IDEALE PER IL PERCORSO',
-    paywall_trial_note: '{price}. Disdici quando vuoi. Nessuna pubblicità, mai.',
     paywall_trial_btn: 'Ottieni Premium',
-    paywall_annual_price: '69 €/anno · circa 5,75 €/mese',
-    paywall_monthly_price: '8,99 €/mese',
+    paywall_per_month: 'circa {price}/mese',
+    paywall_renew_note: 'Si rinnova automaticamente fino alla disdetta. Gestisci o disdici quando vuoi nel tuo account {store}.',
+    paywall_restore: 'Ripristina acquisto',
+    paywall_restore_none: 'Nessun abbonamento attivo trovato per questo account dello store.',
+    paywall_restore_failed: 'Non è stato possibile contattare lo store. Riprova.',
+    paywall_purchase_failed: 'Non è stato possibile completare l\'acquisto — non è stato addebitato nulla.',
+    paywall_store_unavailable: 'Lo store non è raggiungibile in questo momento, quindi Premium non può ancora essere acquistato. Riprova più tardi.',
+    paywall_store_dev: 'Gli acquisti funzionano solo in una versione installata dell\'app, non in Expo Go.',
+    paywall_loading_prices: 'Caricamento prezzi',
+    settings_manage_sub: 'Gestisci abbonamento',
+    settings_restore: 'Ripristina acquisto',
     annual: 'Annuale', monthly: 'Mensile',
     settings_title: 'Impostazioni',
     settings_premium_active_sub: 'Il tuo percorso completo è sbloccato. Grazie per il tuo supporto.',
@@ -2408,7 +2436,6 @@ const STRINGS = {
     toast_test_complete: 'Test completato',
     toast_day_logged: 'Giorno {n} registrato',
     toast_product_logged: '{name} registrato',
-    toast_ai_logged: 'Scansione IA registrata',
     toast_welcome_premium: 'Benvenuto/a in Premium — il tuo percorso completo è sbloccato',
     toast_diagnosed: 'Grazie — questo ci aiuta a personalizzare il tuo piano',
     toast_period_started: 'Ciclo iniziato',
@@ -5706,25 +5733,6 @@ function nextReintroAction({ currentPhase, reintroProgress, activeTest, periodAc
   return { type: 'ready', text: P('na_ready_begin', {}, 'Ready to test the next category. Pick one below to begin.') };
 }
 
-async function parseMealWithAI(text) {
-  await new Promise(r => setTimeout(r, 1200));
-  const lower = text.toLowerCase();
-  const candidates = FOODS.filter(f => {
-    const name = f.name.toLowerCase();
-    const firstWord = name.split(' ')[0].replace(/[()]/g, '');
-    return lower.includes(firstWord) ||
-      ((lower.includes('ragu') || lower.includes('bolognese') || lower.includes('sauce')) &&
-       (f.id === 'onion' || f.id === 'garlic' || f.id === 'tomato' || f.id === 'beef' || f.id === 'pasta'));
-  });
-  const seen = new Set();
-  const result = [];
-  for (const f of candidates) {
-    if (!seen.has(f.id)) { seen.add(f.id); result.push(f); }
-    if (result.length >= 8) break;
-  }
-  return result;
-}
-
 // Snack-compatible date/time picker: quick buttons + editable HH:MM text input.
 function DateTimeRow({ value, onChange }) {
   // Last 14 days (oldest → today), so a forgotten entry can be backdated. Picking
@@ -6055,7 +6063,6 @@ const STORAGE_KEYS = {
   currentPhase:    '@gutly:currentPhase',
   phaseStartDate:  '@gutly:phaseStartDate',
   isPremium:       '@gutly:isPremium',
-  scanUsage:       '@gutly:scanUsage',
   periodActive:    '@gutly:periodActive',
   onboardingDone:  '@gutly:onboardingDone',
   celebratedLevel: '@gutly:celebratedLevel',
@@ -6069,7 +6076,7 @@ const STORAGE_KEYS = {
 
 // App state (not individual records) that follows the account to a new phone.
 // Each field is one `records` row with kind 'state' and id 'state:<field>'.
-// Premium and the scan allowance stay local until real purchases (RevenueCat) exist.
+// Premium is not in this list: it comes from the store (see purchases.ts), not from sync.
 const SYNCED_STATE_FIELDS = ['profile', 'reintroProgress', 'testHistory', 'activeTest', 'currentPhase', 'phaseStartDate', 'periodActive', 'langPref', 'celebratedLevel', 'onboardingDone'];
 // Values a fresh install starts with, as JSON — used to tell real data from defaults.
 const SYNCED_STATE_DEFAULTS = { profile: '{}', reintroProgress: '{}', testHistory: '[]', activeTest: 'null', currentPhase: '"not_started"', phaseStartDate: 'null', periodActive: 'false', langPref: '"auto"', celebratedLevel: 'null', onboardingDone: 'false' };
@@ -6127,9 +6134,13 @@ export default function App() {
   const [pendingReintroPrompt, setPendingReintroPrompt] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState(null);
+  // Premium belongs to the store, not to the app: `isPremium` mirrors the RevenueCat
+  // "premium" entitlement. The copy in AsyncStorage is only a cache, so a paying user
+  // keeps their features offline and at launch; the store is asked again as soon as it
+  // can be reached. Nothing in the UI may turn this on by itself.
   const [isPremium, setIsPremium] = useState(false);
-  // AI scan allowance: tracks scans used and which month the count belongs to.
-  const [scanUsage, setScanUsage] = useState({ month: new Date().toISOString().slice(0, 7), used: 0 });
+  const [customerInfo, setCustomerInfo] = useState(null);
+  const applyCustomerInfo = (info) => { if (!info) return; setCustomerInfo(info); setIsPremium(hasPremium(info)); };
   const [periodActive, setPeriodActive] = useState(false);
   const [currentPhase, setCurrentPhase] = useState('not_started');
   const [phaseStartDate, setPhaseStartDate] = useState(null);
@@ -6172,7 +6183,7 @@ export default function App() {
         // Each piece loads independently. A failure on one key never blocks the rest.
         const [
           sProfile, sLang, sLog, sReintro, sHistory, sActive,
-          sPhase, sPhaseDate, sPremium, sScan, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed,
+          sPhase, sPhaseDate, sPremium, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed,
           sStateTimes, sTombstones, sSyncedOwner,
         ] = await Promise.all([
           storageGet(STORAGE_KEYS.profile),
@@ -6184,7 +6195,6 @@ export default function App() {
           storageGet(STORAGE_KEYS.currentPhase),
           storageGet(STORAGE_KEYS.phaseStartDate),
           storageGet(STORAGE_KEYS.isPremium),
-          storageGet(STORAGE_KEYS.scanUsage),
           storageGet(STORAGE_KEYS.periodActive),
           storageGet(STORAGE_KEYS.onboardingDone),
           storageGet(STORAGE_KEYS.celebratedLevel),
@@ -6213,7 +6223,6 @@ export default function App() {
         if (typeof sPhase === 'string') setCurrentPhase(sPhase);
         if (sPhaseDate === null || typeof sPhaseDate === 'string') setPhaseStartDate(sPhaseDate);
         if (typeof sPremium === 'boolean') setIsPremium(sPremium);
-        if (sScan && typeof sScan === 'object' && typeof sScan.used === 'number') setScanUsage(sScan);
         if (typeof sPeriod === 'boolean') setPeriodActive(sPeriod);
         // If onboarding was completed previously, jump straight to the main screen.
         if (sOnbDone === true) setScreen('main');
@@ -6243,7 +6252,6 @@ export default function App() {
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.currentPhase, currentPhase); }, [currentPhase, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.phaseStartDate, phaseStartDate); }, [phaseStartDate, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.isPremium, isPremium); }, [isPremium, hydrated]);
-  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.scanUsage, scanUsage); }, [scanUsage, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.periodActive, periodActive); }, [periodActive, hydrated]);
   // Mark onboarding as done when the screen moves to 'main' for the first time.
   useEffect(() => { if (hydrated && screen === 'main') storageSet(STORAGE_KEYS.onboardingDone, true); }, [screen, hydrated]);
@@ -6272,7 +6280,6 @@ export default function App() {
   // long-haul depth: full reintroduction, all recipes, full pattern history.
   const FREE_RECIPE_LIMIT = 10;        // free users see 10 of 50+ recipes
   const FREE_REINTRO_CATEGORIES = 0;   // reintroduction is fully premium; paywall triggers at phase start
-  const PREMIUM_SCANS_PER_MONTH = 30;  // metered allowance for AI meal scanning
 
   const showToast = (msg) => { setToast(msg); AccessibilityInfo.announceForAccessibility(msg); setTimeout(() => setToast(null), 2500); };
   const dayCount = log.length === 0 ? 0 : Math.max(1, Math.floor((Date.now() - parseInt(log[0].id.slice(1).replace(/\D/g, ''))) / 86400000) + 1);
@@ -6482,7 +6489,7 @@ export default function App() {
         showToast(t('auth_welcome_toast'));
         syncNow(sess.user.id);
       }
-      if (event === 'SIGNED_OUT') { backfilledRef.current = false; setLastSync(null); }
+      if (event === 'SIGNED_OUT') { backfilledRef.current = false; setLastSync(null); forgetUser().then(applyCustomerInfo); }
     });
     return () => { mounted = false; authSub.subscription.unsubscribe(); };
   }, []);
@@ -6507,6 +6514,41 @@ export default function App() {
     return () => sub.remove();
   }, []);
 
+  // --- Premium entitlement (RevenueCat) -------------------------------------------
+  // Start the store once, apply whatever it reports, then keep listening: renewals,
+  // expiry, refunds and purchases made on the user's other devices all arrive here.
+  // Runs again when the signed-in user changes, so a returning user's purchases are
+  // attached to their account and not left on an anonymous store id. The listener is
+  // registered once and lives as long as the app — App is the root, mounted once.
+  const storeListeningRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    (async () => {
+      const info = await configureStore(user ? user.id : null);
+      if (cancelled) return;
+      applyCustomerInfo(info);
+      if (info && !storeListeningRef.current) {
+        storeListeningRef.current = true;
+        onCustomerInfo(applyCustomerInfo);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [hydrated, user && user.id]);
+
+  // A subscription can lapse while the app sits in the background, so re-check on return.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshCustomerInfo().then(applyCustomerInfo); });
+    return () => sub.remove();
+  }, []);
+
+  // Apple requires a way to re-apply a subscription the store account already paid for.
+  const restorePurchase = async () => {
+    const res = await restorePremium();
+    if (res.premium) { applyCustomerInfo(res.info); showToast(t('toast_welcome_premium')); return; }
+    showToast(res.ok ? t('paywall_restore_none') : t('paywall_restore_failed'));
+  };
+
   const signOut = async () => { await supabase.auth.signOut(); showToast(t('auth_signed_out')); };
 
   // GDPR right to erasure: deletes the account on the server (its records go with it,
@@ -6529,7 +6571,11 @@ export default function App() {
     setTestHistory([]);
     setCurrentPhase('not_started');
     setPhaseStartDate(null);
+    // Premium is not this phone's data — it belongs to the store account. Drop the
+    // cached flag, then let the store say whether this person is still subscribed.
     setIsPremium(false);
+    setCustomerInfo(null);
+    refreshCustomerInfo().then(applyCustomerInfo);
     setPeriodActive(false);
     setOnbStep(0);
     setModal(null);
@@ -6648,23 +6694,6 @@ export default function App() {
     showToast(t('toast_test_cancelled'));
   };
 
-  // Scans remaining this month, auto-resetting when the calendar month changes.
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  const scansUsedThisMonth = scanUsage.month === currentMonth ? scanUsage.used : 0;
-  const scansRemaining = Math.max(0, PREMIUM_SCANS_PER_MONTH - scansUsedThisMonth);
-
-  const openAIScan = () => {
-    if (!isPremium) { setModal({ type: 'paywall', reason: 'scan' }); return; }
-    if (scansRemaining <= 0) { setModal('scanLimit'); return; }
-    setModal('aiscan');
-  };
-
-  const recordScanUsed = () => {
-    setScanUsage(prev => prev.month === currentMonth
-      ? { month: currentMonth, used: prev.used + 1 }
-      : { month: currentMonth, used: 1 });
-  };
-
 
   const onAddCustomFood = (food) => { registerCustomFood(food); setCustomFoods(prev => prev.concat([food])); };
   const updateCustomFood = (id, patch) => {
@@ -6771,7 +6800,7 @@ export default function App() {
       <TabBar current={tab} setTab={setTab} onPlusPress={() => setModal('logChooser')} t={t} />
 
       <LogTypeChooserModal visible={modal === 'logChooser'} onClose={() => setModal(null)} onPick={(type) => setModal(type)} t={t} />
-      <MealModal visible={modal === 'meal'} onClose={() => setModal(null)} onBarcode={() => setModal('barcode')} onAIScan={openAIScan} onSave={onMealSave} onAddCustomFood={onAddCustomFood} profile={profile} isPremium={isPremium} scansRemaining={scansRemaining} log={log} reintroProgress={reintroProgress} lang={lang} t={t} />
+      <MealModal visible={modal === 'meal'} onClose={() => setModal(null)} onBarcode={() => setModal('barcode')} onSave={onMealSave} onAddCustomFood={onAddCustomFood} profile={profile} log={log} reintroProgress={reintroProgress} lang={lang} t={t} />
       <SymptomModal visible={modal === 'symptom'} onClose={() => setModal(null)} onSave={(symptom, intensity, when) => { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 's' + Date.now(), type: 'symptom', time, symptom, intensity, timestamp: when.toISOString() }])); setModal(null); setFeedback(logFeedback('symptom', intensity, t)); }} t={t} />
       <SleepModal visible={modal === 'sleep'} onClose={() => setModal(null)} onSave={(hours, when) => { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'sl' + Date.now(), type: 'sleep', time, hours, timestamp: when.toISOString() }])); setModal(null); setFeedback(logFeedback('sleep', hours, t)); }} t={t} />
       <StressModal visible={modal === 'stress'} onClose={() => setModal(null)} onSave={(level, when) => { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'st' + Date.now(), type: 'stress', time, level, timestamp: when.toISOString() }])); setModal(null); setFeedback(logFeedback('stress', level, t)); }} t={t} />
@@ -6783,10 +6812,8 @@ export default function App() {
         setFeedback(reachedGoal ? { mood: 'good', art: 'water', emoji: '🎉', title: t('lf_water_goal_title'), message: t('lf_water_goal_msg', { goal: WATER_GOAL, liters: WATER_GOAL_LITERS }) } : logFeedback('water', glasses, t));
       }} t={t} />
       <BarcodeModal visible={modal === 'barcode'} onClose={() => setModal(null)} onComplete={(p, when) => { setModal(null); if (p && when) { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'b' + Date.now(), type: 'meal', time, items: [], productName: p.name, productRisk: p.risk, timestamp: when.toISOString() }])); showToast(t('toast_product_logged', { name: p.name })); } }} lang={lang} t={t} />
-      <AIScanModal visible={modal === 'aiscan'} onClose={() => setModal(null)} scansRemaining={scansRemaining} onComplete={() => { recordScanUsed(); setModal(null); showToast(t('toast_ai_logged')); }} />
-      <ScanLimitModal visible={modal === 'scanLimit'} onClose={() => setModal(null)} allowance={PREMIUM_SCANS_PER_MONTH} t={t} />
-      <PaywallModal visible={modal === 'paywall' || modal?.type === 'paywall'} reason={modal?.reason} onClose={() => setModal(null)} t={t} onUpgrade={() => { setIsPremium(true); setModal(null); showToast(t('toast_welcome_premium')); if (!user) setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 500); }} />
-      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
+      <PaywallModal visible={modal === 'paywall' || modal?.type === 'paywall'} reason={modal?.reason} onClose={() => setModal(null)} lang={lang} t={t} onPremium={(info) => { applyCustomerInfo(info); setModal(null); showToast(t('toast_welcome_premium')); if (!user) setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 500); }} />
+      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} onRestore={restorePurchase} manageUrl={managementURL(customerInfo)} lang={lang} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
       <AuthModal visible={modal === 'account' || modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
       <EditEntryModal visible={modal?.type === 'edit'} entry={modal?.entry} onClose={() => setModal(null)} onUpdate={updateLogEntry} onDelete={deleteLogEntry} onLogAgain={(e) => onMealSave(e.items, new Date(), e.mealType, e.mealDishes)} lang={lang} t={t} />
       <HistoryModal visible={modal === 'history'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} onEditEntry={(entry) => setModal({ type: 'edit', entry })} lang={lang} t={t} />
@@ -8863,7 +8890,7 @@ function BulbIcon({ size = 24, color = THEME.amberText }) {
   return <TablerIcon size={size} color={color} paths={['M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7', 'M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3', 'M9.7 17l4.6 0']} />;
 }
 
-// Reusable shimmer placeholder for genuinely-async content (barcode lookup, AI scan, and
+// Reusable shimmer placeholder for genuinely-async content (barcode lookup, store prices, and
 // future remote fetches). Pulses its opacity; honours the OS "Reduce Motion" setting.
 function Skeleton({ width = '100%', height = 14, radius = 8, style }) {
   const pulse = useRef(new Animated.Value(0.5)).current;
@@ -9260,92 +9287,8 @@ function BarcodeModal({ visible, onClose, onComplete, lang, t }) {
   );
 }
 
-function AIScanModal({ visible, onClose, onComplete, scansRemaining }) {
-  const [permission, requestPermission] = useCameraPermissions();
-  const [stage, setStage] = useState('camera');
-  // Reset to the camera whenever the modal closes, so reopening never shows the old result.
-  useEffect(() => { if (!visible) setStage('camera'); }, [visible]);
-  const capture = async () => { setStage('analyzing'); await new Promise(r => setTimeout(r, 2000)); setStage('result'); };
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaViewSC style={{ flex: 1, backgroundColor: 'black' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}>
-          <TouchableOpacity onPress={() => { onClose(); setStage('camera'); }} accessibilityRole="button" accessibilityLabel={tG('close')} style={s.modalCloseBtn}><XIcon size={24} color="#ffffff" /></TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: 'white', fontSize: 17, fontWeight: '600' }}>AI scan meal</Text>
-            {typeof scansRemaining === 'number' && <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>{scansRemaining} scans left this month</Text>}
-          </View>
-        </View>
-        {stage === 'camera' && (permission?.granted ? (
-          <CameraView style={{ flex: 1 }} facing="back">
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 40 }}>
-              <View style={{ backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, marginBottom: 16, marginHorizontal: 30 }}>
-                <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 12, textAlign: 'center', lineHeight: 17 }}>
-                  Beta: AI recognition is still in development. For now it gives a rough guess — always check the result.
-                </Text>
-              </View>
-              <TouchableOpacity onPress={capture} accessibilityRole="button" accessibilityLabel={tG('a11y_take_photo')} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#d4a040', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 26 }}>✨</Text></View>
-              </TouchableOpacity>
-            </View>
-          </CameraView>
-        ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
-            <Text style={{ color: 'white', fontSize: 18, marginBottom: 20 }}>Camera permission needed</Text>
-            <TouchableOpacity style={s.btnPrimary} onPress={requestPermission}><Text style={s.btnPrimaryText}>Allow</Text></TouchableOpacity>
-          </View>
-        ))}
-        {stage === 'analyzing' && <ScanResultSkeleton label="Analyzing…" />}
-        {stage === 'result' && (
-          <ScrollView style={{ flex: 1, backgroundColor: '#fafbfa' }}>
-            <View style={{ padding: 24 }}>
-              <View style={{ backgroundColor: '#fffbf0', borderWidth: 1, borderColor: '#f0e0b0', borderRadius: 12, padding: 12, marginBottom: 16 }}>
-                <Text style={{ fontSize: 12, color: '#7a6a3a', lineHeight: 17 }}>
-                  Beta feature — this is a rough estimate, not a verified identification. AI cannot see onion or garlic blended into a sauce. Always sanity-check before relying on it.
-                </Text>
-              </View>
-              <Text style={{ fontSize: 13, color: '#647264', fontWeight: '600' }}>BEST GUESS</Text>
-              <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 2 }}>Pasta with tomato sauce</Text>
-              <View style={{ marginTop: 16, padding: 20, borderRadius: 20, backgroundColor: '#d4a040' }}>
-                <Text style={{ color: 'white', fontSize: 11, fontWeight: '600' }}>ESTIMATED FODMAP</Text>
-                <Text style={{ color: 'white', fontSize: 24, fontWeight: '700', marginTop: 4 }}>Moderate</Text>
-                <Text style={{ color: 'white', fontSize: 13, marginTop: 8, lineHeight: 19 }}>Watch for hidden onion or garlic — the most common reason a pasta dish triggers symptoms.</Text>
-              </View>
-              <TouchableOpacity style={[s.btnPrimary, { marginTop: 16 }]} onPress={() => { onComplete(true); setStage('camera'); }}>
-                <Text style={s.btnPrimaryText}>Log meal</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        )}
-      </SafeAreaViewSC>
-    </Modal>
-  );
-}
-
-function ScanLimitModal({ visible, onClose, allowance, t }) {
-  return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 30 }}>
-        <Surface accessibilityViewIsModal elevation={3} primaryColor={THEME.primary} style={{ backgroundColor: THEME.card, borderRadius: 20, padding: 24, width: '100%' }}>
-          <Text style={{ fontSize: 40, textAlign: 'center' }}>✨</Text>
-          <Text style={{ fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 10 }}>{t('scan_limit_title')}</Text>
-          <Text style={{ fontSize: 13, color: '#6b7a6b', textAlign: 'center', marginTop: 8, lineHeight: 19 }}>
-            {t('scan_limit_body', { n: allowance })}
-          </Text>
-          <TouchableOpacity style={[s.btnPrimary, { marginTop: 18 }]} onPress={onClose}>
-            <Text style={s.btnPrimaryText}>{t('gotIt')}</Text>
-          </TouchableOpacity>
-        </Surface>
-      </View>
-    </Modal>
-  );
-}
-
-function MealModal({ visible, onClose, onSave, onBarcode, onAIScan, onAddCustomFood, profile, isPremium, scansRemaining, log, reintroProgress, lang, t }) {
+function MealModal({ visible, onClose, onSave, onBarcode, onAddCustomFood, profile, log, reintroProgress, lang, t }) {
   const [search, setSearch] = useState('');
-  const [aiText, setAiText] = useState('');
-  const [aiParsing, setAiParsing] = useState(false);
-  const [aiSuggestions, setAiSuggestions] = useState(null);
   const [selected, setSelected] = useState([]);
   const [when, setWhen] = useState(new Date());
   const [mealType, setMealType] = useState(null); // null = follow the time-of-day default
@@ -9427,23 +9370,7 @@ function MealModal({ visible, onClose, onSave, onBarcode, onAIScan, onAddCustomF
     .filter(Boolean)
     .slice(0, 2);
 
-  const runAIParse = async () => {
-    if (!aiText.trim()) return;
-    setAiParsing(true);
-    setAiSuggestions(null);
-    const result = await parseMealWithAI(aiText);
-    setAiSuggestions(result);
-    setAiParsing(false);
-  };
-  const acceptAISuggestions = () => {
-    const newItems = aiSuggestions.map(f => makeMealItem(f.id));
-    const merged = selected.slice();
-    newItems.forEach(it => { if (!merged.find(x => x.foodId === it.foodId)) merged.push(it); });
-    setSelected(merged);
-    setAiSuggestions(null);
-    setAiText('');
-  };
-  const reset = () => { setSelected([]); setSearch(''); setAiText(''); setAiSuggestions(null); setWhen(new Date()); setMealType(null); setEditingId(null); };
+  const reset = () => { setSelected([]); setSearch(''); setWhen(new Date()); setMealType(null); setEditingId(null); };
   // Closing the builder (✕ or hardware back) throws the meal away — so confirm first when
   // there's anything selected. An empty builder just closes, no prompt.
   const attemptClose = () => {
@@ -9814,25 +9741,90 @@ function SymptomModal({ visible, onClose, onSave, t }) {
   );
 }
 
-function PaywallModal({ visible, onClose, onUpgrade, reason, t }) {
+function PaywallModal({ visible, onClose, onPremium, reason, lang, t }) {
   const [plan, setPlan] = useState('annual');
+  // Packages come from the store: Apple and Google require the price shown here to be
+  // their own price for this user's country, not a number typed into the app.
+  const [plans, setPlans] = useState(null);
+  const [loadingPlans, setLoadingPlans] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);   // inline message: failure, or nothing to restore
+  const unavailable = storeUnavailableReason();
+
   // Contextual headline based on what the user just tried to do
   const headlines = {
     reintro: t('paywall_headline_reintro'),
     recipes: t('paywall_headline_recipes'),
     history: t('paywall_headline_history'),
     export: t('paywall_headline_export'),
-    scan: t('paywall_headline_scan'),
   };
   const subs = {
     reintro: t('paywall_sub_reintro'),
     recipes: t('paywall_sub_recipes'),
     history: t('paywall_sub_history'),
     export: t('paywall_sub_export'),
-    scan: t('paywall_sub_scan'),
   };
   const headline = headlines[reason] || t('paywall_headline_default');
   const sub = subs[reason] || t('paywall_sub_default');
+
+  // Ask the store for its prices each time the paywall opens.
+  useEffect(() => {
+    if (!visible) { setNotice(null); setBusy(false); return; }
+    let cancelled = false;
+    setLoadingPlans(true);
+    getPremiumPlans().then((p) => {
+      if (cancelled) return;
+      setPlans(p);
+      if (p && !p.annual) setPlan('monthly');
+      setLoadingPlans(false);
+    });
+    return () => { cancelled = true; };
+  }, [visible]);
+
+  const selected = plans ? (plan === 'annual' ? plans.annual : plans.monthly) : null;
+  const canBuy = !unavailable && !!selected && !busy;
+
+  const buy = async () => {
+    if (!canBuy) return;
+    setNotice(null); setBusy(true);
+    const res = await buyPlan(selected);
+    setBusy(false);
+    if (res.premium) { onPremium(res.info); return; }
+    // A cancelled purchase is the user changing their mind — say nothing.
+    if (!res.cancelled) setNotice(t('paywall_purchase_failed'));
+  };
+
+  const restore = async () => {
+    if (busy) return;
+    setNotice(null); setBusy(true);
+    const res = await restorePremium();
+    setBusy(false);
+    if (res.premium) { onPremium(res.info); return; }
+    setNotice(res.ok ? t('paywall_restore_none') : t('paywall_restore_failed'));
+  };
+
+  // One plan row, priced by the store.
+  const planRow = (key, pkg, badge) => {
+    const chosen = plan === key;
+    const perMonth = pkg.product.pricePerMonthString;
+    return (
+      <TouchableOpacity key={key} onPress={() => setPlan(key)} disabled={busy} accessibilityRole="radio" accessibilityState={{ selected: chosen, disabled: busy }} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 2, borderColor: chosen ? '#4e7d4e' : '#c4cec4', backgroundColor: chosen ? '#f5faf5' : 'white', marginBottom: 8 }}>
+        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: chosen ? '#4e7d4e' : '#c0d0c0', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+          {chosen && <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4e7d4e' }} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700' }}>{t(key === 'annual' ? 'annual' : 'monthly')}</Text>
+            {badge && <View style={{ backgroundColor: '#4e7d4e', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}><Text style={{ fontSize: 9, color: 'white', fontWeight: '700' }}>{badge}</Text></View>}
+          </View>
+          <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>
+            {pkg.product.priceString}
+            {key === 'annual' && perMonth ? ` · ${t('paywall_per_month', { price: perMonth })}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -9873,35 +9865,62 @@ function PaywallModal({ visible, onClose, onUpgrade, reason, t }) {
               </Text>
             </View>
 
-            <TouchableOpacity onPress={() => setPlan('annual')} accessibilityRole="radio" accessibilityState={{ selected: plan === 'annual' }} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 2, borderColor: plan === 'annual' ? '#4e7d4e' : '#c4cec4', backgroundColor: plan === 'annual' ? '#f5faf5' : 'white', marginBottom: 8 }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: plan === 'annual' ? '#4e7d4e' : '#c0d0c0', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                {plan === 'annual' && <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4e7d4e' }} />}
+            {/* Plans, the store's own prices — or why they cannot be shown. */}
+            {unavailable ? (
+              <View style={{ backgroundColor: '#fffbf0', borderWidth: 1, borderColor: '#f0e0b0', borderRadius: 12, padding: 14 }}>
+                <Text style={{ fontSize: 13, color: '#6b5a2a', lineHeight: 19 }}>
+                  {unavailable === 'expo_go' ? t('paywall_store_dev') : t('paywall_store_unavailable')}
+                </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('annual')}</Text>
-                  <View style={{ backgroundColor: '#4e7d4e', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}><Text style={{ fontSize: 9, color: 'white', fontWeight: '700' }}>{t('paywall_best_badge')}</Text></View>
-                </View>
-                <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('paywall_annual_price')}</Text>
+            ) : loadingPlans ? (
+              <View accessibilityLabel={t('paywall_loading_prices')} accessible>
+                <Skeleton height={62} radius={14} style={{ marginBottom: 8 }} />
+                <Skeleton height={62} radius={14} />
               </View>
-            </TouchableOpacity>
+            ) : !plans ? (
+              <View style={{ backgroundColor: '#fffbf0', borderWidth: 1, borderColor: '#f0e0b0', borderRadius: 12, padding: 14 }}>
+                <Text style={{ fontSize: 13, color: '#6b5a2a', lineHeight: 19 }}>{t('paywall_store_unavailable')}</Text>
+              </View>
+            ) : (
+              <>
+                {plans.annual && planRow('annual', plans.annual, t('paywall_best_badge'))}
+                {plans.monthly && planRow('monthly', plans.monthly, null)}
+              </>
+            )}
 
-            <TouchableOpacity onPress={() => setPlan('monthly')} accessibilityRole="radio" accessibilityState={{ selected: plan === 'monthly' }} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 2, borderColor: plan === 'monthly' ? '#4e7d4e' : '#c4cec4', backgroundColor: plan === 'monthly' ? '#f5faf5' : 'white' }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: plan === 'monthly' ? '#4e7d4e' : '#c0d0c0', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                {plan === 'monthly' && <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4e7d4e' }} />}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('monthly')}</Text>
-                <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('paywall_monthly_price')}</Text>
-              </View>
-            </TouchableOpacity>
+            {canBuy && (
+              <>
+                <TouchableOpacity style={[s.btnPrimary, { width: '100%', marginTop: 20, opacity: busy ? 0.6 : 1 }]} onPress={buy} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy }}>
+                  {busy
+                    ? <ActivityIndicator color="white" />
+                    : <Text style={s.btnPrimaryText}>{t('paywall_trial_btn')}</Text>}
+                </TouchableOpacity>
+                {/* Apple and Google both require the renewal terms next to the button. */}
+                <Text style={{ fontSize: 11, color: '#647264', marginTop: 10, textAlign: 'center', lineHeight: 16 }}>
+                  {t('paywall_renew_note', { store: STORE_NAME })}
+                </Text>
+              </>
+            )}
 
-            <TouchableOpacity style={[s.btnPrimary, { width: '100%', marginTop: 20 }]} onPress={onUpgrade}>
-              <Text style={s.btnPrimaryText}>{t('paywall_trial_btn')}</Text>
-            </TouchableOpacity>
-            <Text style={{ fontSize: 11, color: '#647264', marginTop: 10, textAlign: 'center', lineHeight: 16 }}>
-              {t('paywall_trial_note', { price: plan === 'annual' ? t('paywall_annual_price') : t('paywall_monthly_price') })}
-            </Text>
+            {notice && (
+              <Text style={{ fontSize: 12, color: '#a03030', marginTop: 12, textAlign: 'center', lineHeight: 18 }}>{notice}</Text>
+            )}
+
+            {!unavailable && (
+              <TouchableOpacity onPress={restore} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={{ marginTop: 16, alignItems: 'center' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('paywall_restore')}</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Required links: subscription terms and privacy policy. */}
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 14 }}>
+              <TouchableOpacity onPress={() => Linking.openURL(legalUrl('terms', lang)).catch(() => {})} accessibilityRole="link">
+                <Text style={{ fontSize: 11, color: '#647264', textDecorationLine: 'underline' }}>{t('settings_terms')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => Linking.openURL(legalUrl('privacy', lang)).catch(() => {})} accessibilityRole="link">
+                <Text style={{ fontSize: 11, color: '#647264', textDecorationLine: 'underline' }}>{t('settings_privacy')}</Text>
+              </TouchableOpacity>
+            </View>
             <View style={{ height: 30 }} />
           </View>
         </ScrollView>
@@ -10226,7 +10245,7 @@ function SettingSelect({ label, sub, options, selectedIds, onToggle, multi = fal
   );
 }
 
-function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, onResetApp, onSeedDemo, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, syncing, lastSync, onSync, t }) {
+function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, lang, onResetApp, onSeedDemo, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, onRestore, manageUrl, syncing, lastSync, onSync, t }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => { if (!visible) { setConfirmReset(false); setConfirmDelete(false); } }, [visible]);
@@ -10313,6 +10332,11 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                     <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('settings_premium_active_sub')}</Text>
                   </View>
                 </View>
+                {manageUrl && (
+                  <TouchableOpacity onPress={() => Linking.openURL(manageUrl).catch(() => {})} accessibilityRole="link" style={{ marginTop: 14, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('settings_manage_sub')}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               <TouchableOpacity onPress={() => { onClose(); setTimeout(onUpgrade, 250); }} style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0 }]}>
@@ -10325,6 +10349,11 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                     <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('settings_premium_sub')}</Text>
                   </View>
                 </View>
+              </TouchableOpacity>
+            )}
+            {!isPremium && isStoreAvailable() && (
+              <TouchableOpacity onPress={onRestore} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 10 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('settings_restore')}</Text>
               </TouchableOpacity>
             )}
             <View style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0, padding: 16, overflow: 'hidden' }]}>
@@ -10486,8 +10515,8 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
 
             <View style={[s.cardOutlined, { marginHorizontal: 0, marginTop: 16, paddingVertical: 4 }]}>
               {[
-                { label: t('settings_terms'), url: 'https://gutly.app/terms' },
-                { label: t('settings_privacy'), url: 'https://gutly.app/privacy' },
+                { label: t('settings_terms'), url: legalUrl('terms', lang) },
+                { label: t('settings_privacy'), url: legalUrl('privacy', lang) },
               ].map((row, i) => (
                 <TouchableOpacity key={row.label} onPress={() => Linking.openURL(row.url).catch(() => {})} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: '#f0f4f0' }}>
                   <Text style={{ flex: 1, fontSize: 14, color: THEME.ink }}>{row.label}</Text>

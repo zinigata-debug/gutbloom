@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Politique de confidentialité — GutBloom</title>
+<meta name="description" content="Comment l'application GutBloom traite tes données, y compris tes données de santé.">
+<style>
+  :root {
+    --ink: #1f2a1f;
+    --soft: #5a6a5a;
+    --accent: #4e7d4e;
+    --bg: #fafbfa;
+    --card: #f5faf5;
+    --line: #dde6dd;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 48px 16px 96px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.25; letter-spacing: -0.4px; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 40px 0 10px; letter-spacing: -0.2px; }
+  h3 { font-size: 16px; margin: 24px 0 6px; }
+  p, li { color: var(--ink); }
+  .meta { color: var(--soft); font-size: 14px; margin: 0 0 8px; }
+  .langs { font-size: 14px; color: var(--soft); margin: 0 0 32px; }
+  .langs a { margin-right: 10px; }
+  .langs strong { margin-right: 10px; }
+  .summary {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin: 28px 0;
+  }
+  .summary h2 { margin-top: 0; font-size: 17px; }
+  .summary ul { margin: 10px 0 0; padding-left: 20px; }
+  .summary li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+  code { background: #eef3ee; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+  a { color: var(--accent); }
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #e8efe8; --soft: #a3b3a3; --accent: #8fc08f;
+      --bg: #141a14; --card: #1c241c; --line: #2c382c;
+    }
+    :root:not([data-theme="light"]) code { background: #243024; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Politique de confidentialité de GutBloom</h1>
+<p class="meta">Dernière mise à jour : 6 décembre 2026</p>
+<p class="langs">
+  <a href="../privacy.html">English</a>
+  <a href="../de/privacy.html">Deutsch</a>
+  <a href="../es/privacy.html">Español</a>
+  <strong>Français</strong>
+  <a href="../it/privacy.html">Italiano</a>
+</p>
+
+<div class="summary">
+  <h2>En bref</h2>
+  <ul>
+    <li>GutBloom enregistre des informations de santé : tes symptômes, tes repas, ton sommeil, ton stress et, si tu l'utilises, ton cycle. Ce sont des données sensibles, et nous ne les traitons que parce que tu y consens explicitement.</li>
+    <li><strong>Sans compte, ton journal ne quitte jamais ton téléphone.</strong> Il est stocké sur l'appareil et nous ne pouvons pas le voir.</li>
+    <li>Si tu crées un compte, ton journal est aussi stocké sur nos serveurs afin d'être sauvegardé et synchronisé avec tes autres appareils. Tu es la seule personne à pouvoir le lire.</li>
+    <li>Nous ne vendons pas tes données, ne te montrons pas de publicité et ne te suivons pas à travers d'autres applications ou sites. L'application ne contient aucun logiciel d'analyse ni de publicité.</li>
+    <li>Tu peux supprimer ton compte, et tout ce qu'il contient, depuis l'application à tout moment.</li>
+  </ul>
+</div>
+
+<h2>1. Qui est responsable de tes données</h2>
+<p>Le responsable du traitement décrit ici est :</p>
+<p>
+  <strong>{{CONTROLLER_NAME}}</strong><br>
+  {{STREET_ADDRESS}}<br>
+  {{POSTCODE_CITY}}, {{COUNTRY}}<br>
+  E-mail : <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>
+</p>
+<p>Pour toute question sur tes données, écris à cette adresse — tu auras une personne en face, pas une file d'attente de tickets.</p>
+
+<h2>2. Ce que nous collectons, et pourquoi</h2>
+
+<h3>2.1 Les informations de santé que tu saisis</h3>
+<p>C'est le cœur de l'application. Selon ce que tu utilises, cela comprend :</p>
+<table>
+  <tr>
+    <th>Quoi</th>
+    <th>Pourquoi</th>
+  </tr>
+  <tr>
+    <td>Si un SII a été diagnostiqué, ton symptôme principal et les intolérances que tu connais déjà</td>
+    <td>Pour adapter le programme à ta situation</td>
+  </tr>
+  <tr>
+    <td>Les réponses au questionnaire de sécurité : sang dans les selles, perte de poids inexpliquée, nouveaux symptômes après 50 ans, antécédents familiaux de cancer colorectal, de maladie cœliaque ou de MICI, anémie, fièvre, symptômes qui te réveillent la nuit</td>
+    <td>Pour t'alerter lorsque tes symptômes doivent être vus par un médecin avant de changer ton alimentation</td>
+  </tr>
+  <tr>
+    <td>Si tu as tes règles et si une période est en cours</td>
+    <td>Les cycles hormonaux influencent les symptômes digestifs ; le signaler évite que l'analyse des tendances accuse un aliment</td>
+  </tr>
+  <tr>
+    <td>Ton journal : repas et portions, symptômes et leur intensité, heures de sommeil, niveau de stress, verres d'eau, chacun horodaté</td>
+    <td>Pour trouver des liens entre ce que tu manges et ce que tu ressens</td>
+  </tr>
+  <tr>
+    <td>Tes résultats de réintroduction — les groupes FODMAP que tu tolères et ceux qui déclenchent des symptômes</td>
+    <td>C'est le résultat du programme : ta liste personnelle d'aliments sûrs</td>
+  </tr>
+  <tr>
+    <td>Ton prénom, si tu en donnes un</td>
+    <td>Uniquement pour te saluer dans l'application</td>
+  </tr>
+</table>
+<p>Au sens du RGPD, la plupart de ces informations relèvent d'une <em>catégorie particulière</em> de données (article 9). Nous les traitons <strong>uniquement sur la base de ton consentement explicite</strong> (article 9, paragraphe 2, point a), que tu donnes au début du programme et que tu peux retirer à tout moment (voir la section 7).</p>
+
+<h3>2.2 Données du compte</h3>
+<p>Si tu choisis de créer un compte : ton adresse e-mail, un mot de passe (qui ne nous parvient que sous forme hachée et que nous ne pouvons jamais lire) et les jetons de session qui gardent ta session ouverte. Base légale : exécution d'un contrat (article 6, paragraphe 1, point b) — le compte existe pour sauvegarder et synchroniser tes données.</p>
+
+<h3>2.3 Données d'abonnement</h3>
+<p>Si tu achètes GutBloom Premium, l'achat se fait via l'App Store d'Apple ou Google Play, pas via nous. Nous ne voyons jamais tes coordonnées bancaires. Nous recevons en revanche de notre prestataire d'abonnement le statut de ton abonnement (actif, expiré, résilié), le produit acheté et un identifiant d'appareil, pour que l'application sache qu'elle doit débloquer Premium. Base légale : exécution d'un contrat (article 6, paragraphe 1, point b).</p>
+
+<h3>2.4 Recherches par code-barres</h3>
+<p>Lorsque tu scannes le code-barres d'un produit, l'application envoie ce numéro à <a href="https://world.openfoodfacts.org">Open Food Facts</a>, une base de données alimentaire ouverte, pour obtenir le nom et les ingrédients du produit. Cette requête contient le code-barres et l'adresse IP de ton appareil. Elle ne contient pas ton nom, ton compte ni quoi que ce soit de ton journal. La photo elle-même ne quitte jamais ton téléphone : la caméra décode le code-barres sur l'appareil et aucune image n'est enregistrée ni envoyée. Base légale : exécution d'un contrat (article 6, paragraphe 1, point b), puisque la recherche est précisément la fonction demandée.</p>
+
+<h3>2.5 Ce que nous ne collectons pas</h3>
+<p>Aucune analyse d'audience, aucun rapport de plantage, aucun logiciel publicitaire, aucun identifiant de suivi, aucune donnée de localisation, aucun contact, aucune connexion via les réseaux sociaux. L'application ne contient aucun code tiers qui te profile. Nous ne croisons pas tes données avec d'autres sources et nous ne les vendons jamais.</p>
+
+<h2>3. Où tes données sont stockées</h2>
+<p><strong>Sans compte :</strong> tout reste dans le stockage privé de l'application sur ton téléphone. Nous n'en avons aucune copie et aucun moyen d'y accéder. Si tu supprimes l'application, les données disparaissent avec elle.</p>
+<p><strong>Avec un compte :</strong> ton journal, tes aliments personnalisés et l'état de ton programme sont également stockés sur notre backend, exploité pour nous par <strong>Supabase</strong> (Supabase Inc.) en qualité de sous-traitant, dans le cadre d'un accord de sous-traitance. Tes lignes sont protégées par une sécurité au niveau de la ligne : elles ne peuvent être lues que par ton propre compte authentifié. Les données sont chiffrées en transit (TLS) et chiffrées au repos par l'hébergeur.</p>
+<p>Notre prestataire d'abonnement, <strong>RevenueCat</strong> (RevenueCat, Inc.), traite le statut de l'abonnement pour notre compte en qualité de sous-traitant.</p>
+<p>Nos serveurs sont hébergés en {{SUPABASE_REGION}}. {{TRANSFER_CLAUSE}}</p>
+
+<h2>4. Qui d'autre reçoit tes données</h2>
+<table>
+  <tr><th>Destinataire</th><th>Ce qu'il reçoit</th><th>Rôle</th></tr>
+  <tr><td>Supabase Inc.</td><td>Les données de ton compte et, si ta session est ouverte, ton journal et l'état de ton programme</td><td>Sous-traitant, sous contrat</td></tr>
+  <tr><td>RevenueCat, Inc.</td><td>Statut de l'abonnement, produit acheté, identifiants d'appareil et d'utilisateur de l'application</td><td>Sous-traitant, sous contrat</td></tr>
+  <tr><td>Apple / Google</td><td>Le paiement lui-même, si tu t'abonnes, selon leurs propres politiques de confidentialité</td><td>Responsables indépendants</td></tr>
+  <tr><td>Open Food Facts</td><td>Un numéro de code-barres scanné et ton adresse IP, au moment du scan</td><td>Responsable indépendant</td></tr>
+</table>
+<p>Personne d'autre. Nous ne transmettons pas tes données à des annonceurs, courtiers en données, assureurs, employeurs ou services de santé, et nous ne le ferons pas à l'avenir sans te le demander d'abord.</p>
+
+<h2>5. Combien de temps nous les conservons</h2>
+<ul>
+  <li><strong>Sur ton téléphone :</strong> jusqu'à ce que tu supprimes l'entrée, réinitialises l'application depuis les Réglages ou supprimes l'application.</li>
+  <li><strong>Sur nos serveurs :</strong> aussi longtemps que ton compte existe. Lorsque tu le supprimes, tes lignes sont effacées immédiatement et irréversiblement. Les copies de sauvegarde détenues par notre hébergeur sont écrasées dans un délai de 30 jours.</li>
+  <li><strong>E-mail du compte :</strong> supprimé avec le compte. Nous ne tenons aucune liste de diffusion distincte.</li>
+</ul>
+
+<h2>6. Sécurité</h2>
+<p>Les données ne circulent que sur des connexions chiffrées. Sur le serveur, chaque ligne porte ton identifiant d'utilisateur et une règle de base de données n'autorise l'accès qu'à la session authentifiée de cet utilisateur : même un autre utilisateur de GutBloom ne peut pas demander tes lignes. Sur ton téléphone, le journal se trouve dans le stockage privé de l'application, protégé par le chiffrement et le verrouillage d'écran de ton appareil. Aucun système n'est parfait ; si une violation de données touchait un jour tes informations, nous t'en informerions, ainsi que l'autorité de contrôle, comme l'exige le RGPD.</p>
+
+<h2>7. Tes droits</h2>
+<p>Tu as le droit d'accéder à tes données, de les rectifier, de les faire effacer, de limiter leur traitement ou de t'y opposer, de les recevoir dans un format portable, et de retirer ton consentement à tout moment. Le retrait ne remet pas en cause les traitements déjà effectués.</p>
+<p>L'essentiel, tu peux le faire toi-même, immédiatement, dans l'application :</p>
+<ul>
+  <li><strong>Tout supprimer sur ce téléphone :</strong> Réglages → Tout recommencer.</li>
+  <li><strong>Supprimer ton compte et toutes les données du serveur :</strong> Réglages → Compte → Supprimer le compte. C'est irréversible.</li>
+  <li><strong>Obtenir une copie de tes données :</strong> Réglages → Export pour ton médecin produit un résumé lisible que tu peux enregistrer ou envoyer. Pour une copie complète lisible par machine, écris-nous.</li>
+  <li><strong>Retirer ton consentement au traitement des données de santé :</strong> supprime ton compte, ou cesse d'utiliser le journal et réinitialise l'application. L'un ou l'autre met fin au traitement.</li>
+</ul>
+<p>Tu peux aussi simplement écrire à <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a> et nous nous en occuperons dans un délai d'un mois.</p>
+
+<h2>8. Décisions automatisées</h2>
+<p>GutBloom analyse ton journal pour suggérer des tendances — par exemple qu'un aliment pourrait être lié à tes symptômes. Ce sont des suggestions que tu juges toi-même, elles n'ont aucun effet juridique ou similaire, et aucune décision te concernant n'est prise de manière automatisée. L'application ne pose pas de diagnostic.</p>
+
+<h2>9. Mineurs</h2>
+<p>GutBloom n'est pas destinée aux personnes de moins de 16 ans. Nous ne traitons pas sciemment les données d'enfants. Si tu penses qu'un enfant a utilisé l'application avec un compte, écris-nous et nous le supprimerons.</p>
+
+<h2>10. Pas un avis médical</h2>
+<p>GutBloom accompagne un programme alimentaire ; elle ne diagnostique ni ne traite rien, et ne remplace ni un médecin ni un diététicien. Si l'application signale un symptôme qui nécessite un avis médical, prends-le au sérieux. Voir les <a href="terms.html">Conditions d'utilisation</a>.</p>
+
+<h2>11. Modifications de cette politique</h2>
+<p>Si nous changeons la manière dont nous traitons tes données, nous mettrons cette page à jour ainsi que la date en haut. En cas de changement important — un nouveau destinataire ou une nouvelle finalité — nous te le dirons dans l'application et, là où la loi l'exige, nous te demanderons à nouveau ton consentement.</p>
+
+<h2>12. Réclamations</h2>
+<p>Si tu penses que nous avons mal traité tes données, dis-le nous d'abord — nous préférons corriger. Tu as aussi le droit d'introduire une réclamation auprès d'une autorité de protection des données, en particulier {{SUPERVISORY_AUTHORITY}}, ou auprès de l'autorité du pays de l'UE où tu vis.</p>
+
+<footer>
+  GutBloom · <a href="terms.html">Conditions d'utilisation</a> · <a href="mailto:{{CONTACT_EMAIL}}">Contact</a>
+</footer>
+
+</main>
+</body>
+</html>
