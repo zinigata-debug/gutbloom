@@ -6895,6 +6895,14 @@ function GutBloomApp() {
     setModal({ type: 'paywall', reason: milestone });
   };
 
+  // Dev-only: clear what has been offered, so a trigger can be watched more than once
+  // without wiping real data the way "Start over" does.
+  const resetUpsells = () => {
+    upsellThisSessionRef.current = false;
+    setUpsellsShown({});
+    showToast('Upsell history cleared');
+  };
+
   // 1. Four weeks of elimination behind them — the hardest thing the app asks for,
   // and the point where reintroduction is the obvious next step (same threshold the
   // plan widget uses for "ready for reintroduction").
@@ -7193,7 +7201,7 @@ function GutBloomApp() {
       }} t={t} />
       <BarcodeModal visible={modal === 'barcode'} onClose={() => setModal(null)} onComplete={(p, when) => { setModal(null); if (p && when) { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'b' + Date.now(), type: 'meal', time, items: [], productName: p.name, productRisk: p.risk, timestamp: when.toISOString() }])); showToast(t('toast_product_logged', { name: p.name })); } }} lang={lang} t={t} />
       <PaywallModal visible={modal === 'paywall' || modal?.type === 'paywall'} reason={modal?.reason} onClose={() => setModal(null)} lang={lang} t={t} onPremium={(info) => { applyCustomerInfo(info); setModal(null); showToast(t('toast_welcome_premium')); if (!user) setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 500); }} />
-      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} onRestore={restorePurchase} manageUrl={managementURL(customerInfo)} consent={consent} onWithdrawConsent={() => { setModal(null); withdrawConsent(); }} lang={lang} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
+      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onResetUpsells={resetUpsells} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} onRestore={restorePurchase} manageUrl={managementURL(customerInfo)} consent={consent} onWithdrawConsent={() => { setModal(null); withdrawConsent(); }} lang={lang} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
       <AuthModal visible={modal === 'account' || modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
       <EditEntryModal visible={modal?.type === 'edit'} entry={modal?.entry} onClose={() => setModal(null)} onUpdate={updateLogEntry} onDelete={deleteLogEntry} onLogAgain={(e) => onMealSave(e.items, new Date(), e.mealType, e.mealDishes)} lang={lang} t={t} />
       <HistoryModal visible={modal === 'history'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} onEditEntry={(entry) => setModal({ type: 'edit', entry })} lang={lang} t={t} />
@@ -10780,7 +10788,7 @@ function SettingSelect({ label, sub, options, selectedIds, onToggle, multi = fal
   );
 }
 
-function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, lang, onResetApp, onSeedDemo, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, onRestore, manageUrl, consent, onWithdrawConsent, syncing, lastSync, onSync, t }) {
+function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, lang, onResetApp, onSeedDemo, onResetUpsells, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, onRestore, manageUrl, consent, onWithdrawConsent, syncing, lastSync, onSync, t }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
@@ -11000,6 +11008,7 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                 <TouchableOpacity onPress={() => onPreviewLevelUp({ level: 13, complete: true })} style={[s.btnSecondary, { flex: 1, paddingVertical: 12 }]}><Text style={s.btnSecondaryText}>🎉 Colony complete</Text></TouchableOpacity>
               </View>
               <TouchableOpacity onPress={onTogglePremium} style={[s.btnSecondary, { paddingVertical: 12 }]}><Text style={s.btnSecondaryText}>Toggle Premium · now {isPremium ? 'ON' : 'OFF'}</Text></TouchableOpacity>
+              <TouchableOpacity onPress={onResetUpsells} style={[s.btnSecondary, { paddingVertical: 12, marginTop: 8 }]}><Text style={s.btnSecondaryText}>Clear upsell history (lets a milestone fire again)</Text></TouchableOpacity>
             </View>
             )}
 
