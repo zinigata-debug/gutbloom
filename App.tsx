@@ -6913,7 +6913,15 @@ function GutBloomApp() {
   }, [currentPhase, phaseStartDate, hydrated, screen, modal, isPremium, upsellsShown]);
 
   // 2. The first pattern the app finds for them: the proof that logging was worth it.
-  const patternCount = useMemo(() => detectPatterns(log, lang, 14).length, [log, lang]);
+  // Only patterns that tell them something they did not already know. A 'good'
+  // pattern ("carrots look fine so far") needs nothing but the same food three times
+  // in two weeks, so counting those would fire this offer on about day three, with
+  // "you just found your first pattern" about a carrot. 'watch' and 'maybe' are real
+  // findings: a food, sleep, stress or timing link they would not have spotted.
+  const patternCount = useMemo(
+    () => detectPatterns(log, lang, 14).filter(p => p.severity !== 'good').length,
+    [log, lang]
+  );
   useEffect(() => {
     if (patternCount > 0) maybeUpsell('pattern');
   }, [patternCount, hydrated, screen, modal, isPremium, upsellsShown]);
