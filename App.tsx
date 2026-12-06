@@ -35,6 +35,8 @@ import { SafeAreaProvider, SafeAreaView as SafeAreaViewSC, useSafeAreaInsets } f
 import { FERMENTATION_I18N, PATTERN_I18N, RECIPES_I18N, SWAPS_I18N, GROUPS_I18N, LIGHTEN_TIPS } from './translations_medical';
 import { getElevation } from './elevation';
 import { Surface } from './Surface';
+import Constants from 'expo-constants';
+import { reportCrash } from './crashReports';
 import { buyPlan, configureStore, forgetUser, getPremiumPlans, hasPremium, isStoreAvailable, managementURL, onCustomerInfo, refreshCustomerInfo, restorePremium, storeUnavailableReason } from './purchases';
 
 // Keep the native launch splash (configured in app.json, same #e7f3df background)
@@ -488,6 +490,9 @@ const STRINGS = {
     settings_disclaimer_body: 'GutBloom is a wellness and tracking tool — not a medical device, and not a substitute for professional medical advice, diagnosis, or treatment. It does not diagnose conditions or replace your doctor. Always seek the advice of your physician or a qualified health provider with any questions about a medical condition, and never disregard or delay professional advice because of something in this app. The low-FODMAP journey is best done with an IBS diagnosis and the support of a FODMAP-trained dietitian. If you have severe or alarming symptoms, contact a medical professional.',
     settings_terms: 'Terms of Service', settings_privacy: 'Privacy Policy',
     consent_title: 'Your health data stays yours',
+    crash_title: 'Something went wrong',
+    crash_body: 'GutBloom ran into an unexpected problem on this screen. Your diary is safe — nothing has been lost. Try again, and if it keeps happening, restarting the app usually clears it.',
+    crash_retry: 'Try again',
     consent_sub: 'GutBloom only works by recording how you feel and what you eat. That is health data, so we need your explicit agreement before asking a single question.',
     consent_point_what: 'What gets recorded: your symptoms and how strong they are, your meals, sleep, stress and water — and your cycle, if you track it.',
     consent_point_local: 'It stays on this phone. Nothing is sent anywhere unless you create an account, and then only to back it up and sync it to your own devices.',
@@ -1011,6 +1016,9 @@ const STRINGS = {
     settings_disclaimer_body: 'GutBloom ist ein Wellness- und Tracking-Tool — kein Medizinprodukt und kein Ersatz für professionellen medizinischen Rat, Diagnose oder Behandlung. Es diagnostiziert keine Erkrankungen und ersetzt nicht deinen Arzt. Bei Fragen zu medizinischen Beschwerden wende dich immer an einen Arzt. Ignoriere oder verzögere nie professionellen Rat aufgrund von Inhalten in dieser App. Der Low-FODMAP-Weg gelingt am besten mit einer IBS-Diagnose und der Unterstützung eines FODMAP-geschulten Ernährungsberaters. Bei schweren oder beängstigenden Symptomen kontaktiere bitte einen Arzt.',
     settings_terms: 'Nutzungsbedingungen', settings_privacy: 'Datenschutzerklärung',
     consent_title: 'Deine Gesundheitsdaten bleiben deine',
+    crash_title: 'Etwas ist schiefgelaufen',
+    crash_body: 'GutBloom hatte auf diesem Bildschirm ein unerwartetes Problem. Dein Tagebuch ist sicher — es ist nichts verloren. Versuch es noch einmal; wenn es weiter passiert, hilft meist ein Neustart der App.',
+    crash_retry: 'Noch einmal versuchen',
     consent_sub: 'GutBloom funktioniert nur, wenn es erfasst, wie du dich fühlst und was du isst. Das sind Gesundheitsdaten — dafür brauchen wir deine ausdrückliche Zustimmung, bevor wir eine einzige Frage stellen.',
     consent_point_what: 'Was erfasst wird: deine Symptome und ihre Stärke, deine Mahlzeiten, Schlaf, Stress und Wasser — und dein Zyklus, wenn du ihn verfolgst.',
     consent_point_local: 'Es bleibt auf diesem Handy. Nichts wird irgendwohin gesendet, solange du kein Konto anlegst — und dann nur, um es zu sichern und auf deine eigenen Geräte zu synchronisieren.',
@@ -1520,6 +1528,9 @@ const STRINGS = {
     settings_disclaimer_body: 'GutBloom es una herramienta de bienestar y seguimiento, no un dispositivo médico ni un sustituto del asesoramiento, diagnóstico o tratamiento médico profesional. No diagnostica afecciones ni reemplaza a tu médico. Ante cualquier duda médica, consulta siempre a un profesional de la salud. La dieta baja en FODMAP funciona mejor con un diagnóstico de SII y el apoyo de un dietista formado en FODMAP. Si tienes síntomas graves o alarmantes, contacta a un profesional médico.',
     settings_terms: 'Términos de servicio', settings_privacy: 'Política de privacidad',
     consent_title: 'Tus datos de salud siguen siendo tuyos',
+    crash_title: 'Algo ha ido mal',
+    crash_body: 'GutBloom ha tenido un problema inesperado en esta pantalla. Tu diario está a salvo: no se ha perdido nada. Inténtalo de nuevo y, si sigue ocurriendo, reiniciar la app suele solucionarlo.',
+    crash_retry: 'Inténtalo de nuevo',
     consent_sub: 'GutBloom solo funciona registrando cómo te sientes y qué comes. Eso son datos de salud, así que necesitamos tu consentimiento explícito antes de hacerte una sola pregunta.',
     consent_point_what: 'Qué se registra: tus síntomas y su intensidad, tus comidas, el sueño, el estrés y el agua — y tu ciclo, si lo sigues.',
     consent_point_local: 'Se queda en este teléfono. No se envía nada a ninguna parte salvo que crees una cuenta, y entonces solo para respaldarlo y sincronizarlo con tus propios dispositivos.',
@@ -2029,6 +2040,9 @@ const STRINGS = {
     settings_disclaimer_body: 'GutBloom est un outil de bien-être et de suivi — pas un dispositif médical, et pas un substitut aux conseils, diagnostics ou traitements médicaux professionnels. Il ne diagnostique pas les maladies et ne remplace pas ton médecin. En cas de doute médical, consulte toujours un professionnel de santé. Le parcours low-FODMAP est plus efficace avec un diagnostic de SII et l\'accompagnement d\'un(e) diététicien(ne) formé(e) au FODMAP. Si tu as des symptômes graves ou inquiétants, contacte un professionnel médical.',
     settings_terms: 'Conditions d\'utilisation', settings_privacy: 'Politique de confidentialité',
     consent_title: 'Tes données de santé restent les tiennes',
+    crash_title: 'Quelque chose a mal tourné',
+    crash_body: 'GutBloom a rencontré un problème inattendu sur cet écran. Ton journal est intact — rien n\'est perdu. Réessaie, et si cela continue, redémarrer l\'app suffit généralement.',
+    crash_retry: 'Réessayer',
     consent_sub: 'GutBloom ne fonctionne qu\'en enregistrant comment tu te sens et ce que tu manges. Ce sont des données de santé : il nous faut donc ton accord explicite avant de poser la moindre question.',
     consent_point_what: 'Ce qui est enregistré : tes symptômes et leur intensité, tes repas, ton sommeil, ton stress et l\'eau — et ton cycle, si tu le suis.',
     consent_point_local: 'Tout reste sur ce téléphone. Rien n\'est envoyé ailleurs tant que tu ne crées pas de compte, et alors uniquement pour sauvegarder et synchroniser vers tes propres appareils.',
@@ -2538,6 +2552,9 @@ const STRINGS = {
     settings_disclaimer_body: 'GutBloom è uno strumento di benessere e monitoraggio — non un dispositivo medico, e non un sostituto della consulenza, diagnosi o trattamento medico professionale. Non diagnostica condizioni né sostituisce il tuo medico. Per qualsiasi dubbio medico, rivolgiti sempre a un professionista sanitario. Il percorso low-FODMAP funziona meglio con una diagnosi di IBS e il supporto di un dietista formato sul FODMAP. Se hai sintomi gravi o allarmanti, contatta un medico.',
     settings_terms: 'Termini di servizio', settings_privacy: 'Informativa sulla privacy',
     consent_title: 'I tuoi dati sulla salute restano tuoi',
+    crash_title: 'Qualcosa è andato storto',
+    crash_body: 'GutBloom ha incontrato un problema inatteso in questa schermata. Il tuo diario è al sicuro: non è andato perso nulla. Riprova e, se continua, riavviare l\'app di solito risolve.',
+    crash_retry: 'Riprova',
     consent_sub: 'GutBloom funziona solo registrando come ti senti e cosa mangi. Sono dati sulla salute, quindi ci serve il tuo consenso esplicito prima di farti una sola domanda.',
     consent_point_what: 'Cosa viene registrato: i tuoi sintomi e la loro intensità, i pasti, il sonno, lo stress e l\'acqua — e il tuo ciclo, se lo segui.',
     consent_point_local: 'Resta su questo telefono. Nulla viene inviato altrove se non crei un account, e in quel caso solo per salvarlo e sincronizzarlo sui tuoi dispositivi.',
@@ -2704,6 +2721,10 @@ function makeT(lang) {
     return str;
   };
 }
+
+// Where the user was when things broke, mirrored like _uiLang so the error boundary
+// — which sits outside the app and holds no props — can name the screen in a report.
+let _crashScreen = 'start';
 
 // Module-level UI language mirror, synced by the App on every render. Lets
 // components that don't receive the `t` prop still localize via tG(...).
@@ -6263,7 +6284,54 @@ async function storageSet(key, value) {
   }
 }
 
+// Catches a render error anywhere in the app. Without this, one bad render shows a
+// blank screen with no way out and no word of it to us — the worst failure an app can
+// have, because nobody reports what they cannot describe. The journal is untouched by
+// a render error: it is already on disk, so "try again" is a real offer, not a hope.
+class ErrorBoundary extends React.Component<{ children?: any }, { error: any }> {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    reportCrash(error, info && info.componentStack, _crashScreen);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <SafeAreaProvider>
+      <SafeAreaViewSC style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top', 'left', 'right']}>
+        <StatusBar barStyle="dark-content" />
+        <View style={{ flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center' }}>
+          <Flora size={110} mood="soso" />
+          <Text style={{ fontSize: 22, fontWeight: '700', color: THEME.ink, textAlign: 'center', marginTop: 18 }}>
+            {tG('crash_title')}
+          </Text>
+          <Text style={{ fontSize: 14, color: '#6b7a6b', textAlign: 'center', marginTop: 10, lineHeight: 21 }}>
+            {tG('crash_body')}
+          </Text>
+          <TouchableOpacity
+            onPress={() => this.setState({ error: null })}
+            accessibilityRole="button"
+            style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 28 }]}
+          >
+            <Text style={s.btnPrimaryText}>{tG('crash_retry')}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaViewSC>
+      </SafeAreaProvider>
+    );
+  }
+}
+
 export default function App() {
+  return <ErrorBoundary><GutBloomApp /></ErrorBoundary>;
+}
+
+function GutBloomApp() {
   const [screen, setScreen] = useState('onboarding');
   const [welcomeDismissed, setWelcomeDismissed] = useState(false); // "continue without an account" on the welcome screen
   // Language: 'auto' follows the phone; otherwise an explicit override from Settings.
@@ -6983,6 +7051,8 @@ export default function App() {
   const planScreenEl = useMemo(() => (
     <PlanScreen profile={profile} reintroProgress={reintroProgress} periodActive={periodActive} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onStartElimination={startElimination} onStartReintroduction={startReintroduction} activeTest={activeTest} onLogReintroDay={logReintroDay} onCancelTest={cancelActiveTest} onPickTestCategory={(catId) => setModal({ type: 'startTest', categoryId: catId })} nextAction={nextAction} isPremium={isPremium} freeReintroLimit={FREE_REINTRO_CATEGORIES} onUpsell={() => setModal({ type: 'paywall', reason: 'reintro' })} t={t} />
   ), [profile, reintroProgress, periodActive, currentPhase, phaseStartDate, activeTest, nextAction, isPremium, t]);
+  _crashScreen = screen === 'main' ? tab : screen;   // for a crash report, if it comes to that
+
   const chatScreenEl = useMemo(() => <GutGuideScreen t={t} lang={lang} />, [t, lang]);
 
   // Block initial render until persisted state has loaded. Without this, a
@@ -10922,7 +10992,7 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={{ fontSize: 11, color: '#647264', textAlign: 'center', marginTop: 14 }}>GutBloom v1.0.0</Text>
+            <Text style={{ fontSize: 11, color: '#647264', textAlign: 'center', marginTop: 14 }}>{`GutBloom v${Constants.expoConfig?.version || '1.0.0'}`}</Text>
           </View>
         </ScrollView>
       </SafeAreaViewSC>
