@@ -56,6 +56,12 @@ const legalUrl = (page, lang) => `${LEGAL_BASE}${lang && lang !== 'en' ? '/' + l
 // The store the subscription is billed through, for the renewal disclosure.
 const STORE_NAME = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
 
+// Health data is a special category under the GDPR, so it may only be processed on
+// explicit consent (Art. 9(2)(a)). The app asks for that before the first health
+// question and records what was agreed to, when, and in which language — raise this
+// version when the wording materially changes, so everyone is asked again.
+const CONSENT_VERSION = 1;
+
 // Mirrors the OS "Reduce Motion" accessibility setting. Synced once on mount in App
 // (and on change), so animation components can skip non-essential motion. Module-level
 // because most animated components don't receive props and read it at animation time.
@@ -113,6 +119,7 @@ const STRINGS = {
     tab_home: 'Today', tab_foods: 'Foods', tab_plan: 'My Plan', tab_guide: 'GutGuide',
     onb_name_q: "What's your name?", onb_name_sub: 'Just your first name is fine.', onb_name_ph: 'Your name',
     onb_safety_q: 'Before we begin', onb_safety_sub: 'A quick health check — this matters.',
+    onb_welcome_toast: 'Welcome, {name} 🌱', onb_welcome_toast_noname: 'Welcome 🌱',
     onb_start: 'Start GutBloom',
     home_greeting: 'Hi',
     home_patterns: 'My patterns', home_todays_meals: "Today's meals",
@@ -458,6 +465,22 @@ const STRINGS = {
     settings_disclaimer_title: 'Health disclaimer',
     settings_disclaimer_body: 'GutBloom is a wellness and tracking tool — not a medical device, and not a substitute for professional medical advice, diagnosis, or treatment. It does not diagnose conditions or replace your doctor. Always seek the advice of your physician or a qualified health provider with any questions about a medical condition, and never disregard or delay professional advice because of something in this app. The low-FODMAP journey is best done with an IBS diagnosis and the support of a FODMAP-trained dietitian. If you have severe or alarming symptoms, contact a medical professional.',
     settings_terms: 'Terms of Service', settings_privacy: 'Privacy Policy',
+    consent_title: 'Your health data stays yours',
+    consent_sub: 'GutBloom only works by recording how you feel and what you eat. That is health data, so we need your explicit agreement before asking a single question.',
+    consent_point_what: 'What gets recorded: your symptoms and how strong they are, your meals, sleep, stress and water — and your cycle, if you track it.',
+    consent_point_local: 'It stays on this phone. Nothing is sent anywhere unless you create an account, and then only to back it up and sync it to your own devices.',
+    consent_point_never: 'Never sold, never used for ads, never shared with insurers or employers. There is no tracking in this app.',
+    consent_point_undo: 'You can withdraw this at any time in Settings, which deletes the data it covers.',
+    consent_read_policy: 'Read the full privacy policy',
+    consent_checkbox: 'I agree that GutBloom may record and process my health data to run the programme.',
+    consent_footnote: 'Required because health data is specially protected under the GDPR (Article 9).',
+    consent_settings_title: 'Health data consent',
+    consent_settings_given: 'You agreed on {date}.',
+    consent_withdraw: 'Withdraw consent',
+    consent_withdraw_title: 'Withdraw your consent?',
+    consent_withdraw_body: 'Without consent we cannot keep processing your health data, so withdrawing deletes your journal, your plan and your results. If you have an account, it is deleted too. This cannot be undone.',
+    consent_withdraw_confirm: 'Yes, withdraw and delete',
+    consent_withdrawn: 'Consent withdrawn. Your data has been deleted.',
 
     // Plan screen
     plan_sub: 'Your two-phase FODMAP path',
@@ -641,6 +664,7 @@ const STRINGS = {
     tab_home: 'Heute', tab_foods: 'Lebensmittel', tab_plan: 'Mein Plan', tab_guide: 'GutGuide',
     onb_name_q: 'Wie heißt du?', onb_name_sub: 'Dein Vorname genügt.', onb_name_ph: 'Dein Name',
     onb_safety_q: 'Bevor wir beginnen', onb_safety_sub: 'Ein kurzer Gesundheits-Check — das ist wichtig.',
+    onb_welcome_toast: 'Willkommen, {name} 🌱', onb_welcome_toast_noname: 'Willkommen 🌱',
     onb_start: 'GutBloom starten',
     home_greeting: 'Hallo',
     home_patterns: 'Meine Muster', home_todays_meals: 'Mahlzeiten heute',
@@ -951,6 +975,22 @@ const STRINGS = {
     settings_disclaimer_title: 'Gesundheitshinweis',
     settings_disclaimer_body: 'GutBloom ist ein Wellness- und Tracking-Tool — kein Medizinprodukt und kein Ersatz für professionellen medizinischen Rat, Diagnose oder Behandlung. Es diagnostiziert keine Erkrankungen und ersetzt nicht deinen Arzt. Bei Fragen zu medizinischen Beschwerden wende dich immer an einen Arzt. Ignoriere oder verzögere nie professionellen Rat aufgrund von Inhalten in dieser App. Der Low-FODMAP-Weg gelingt am besten mit einer IBS-Diagnose und der Unterstützung eines FODMAP-geschulten Ernährungsberaters. Bei schweren oder beängstigenden Symptomen kontaktiere bitte einen Arzt.',
     settings_terms: 'Nutzungsbedingungen', settings_privacy: 'Datenschutzerklärung',
+    consent_title: 'Deine Gesundheitsdaten bleiben deine',
+    consent_sub: 'GutBloom funktioniert nur, wenn es erfasst, wie du dich fühlst und was du isst. Das sind Gesundheitsdaten — dafür brauchen wir deine ausdrückliche Zustimmung, bevor wir eine einzige Frage stellen.',
+    consent_point_what: 'Was erfasst wird: deine Symptome und ihre Stärke, deine Mahlzeiten, Schlaf, Stress und Wasser — und dein Zyklus, wenn du ihn verfolgst.',
+    consent_point_local: 'Es bleibt auf diesem Handy. Nichts wird irgendwohin gesendet, solange du kein Konto anlegst — und dann nur, um es zu sichern und auf deine eigenen Geräte zu synchronisieren.',
+    consent_point_never: 'Nie verkauft, nie für Werbung genutzt, nie an Versicherungen oder Arbeitgeber weitergegeben. In dieser App gibt es kein Tracking.',
+    consent_point_undo: 'Du kannst das jederzeit in den Einstellungen widerrufen; dabei werden die betroffenen Daten gelöscht.',
+    consent_read_policy: 'Vollständige Datenschutzerklärung lesen',
+    consent_checkbox: 'Ich stimme zu, dass GutBloom meine Gesundheitsdaten erfassen und verarbeiten darf, um das Programm durchzuführen.',
+    consent_footnote: 'Erforderlich, weil Gesundheitsdaten nach der DSGVO besonders geschützt sind (Art. 9).',
+    consent_settings_title: 'Einwilligung zu Gesundheitsdaten',
+    consent_settings_given: 'Zugestimmt am {date}.',
+    consent_withdraw: 'Einwilligung widerrufen',
+    consent_withdraw_title: 'Einwilligung widerrufen?',
+    consent_withdraw_body: 'Ohne Einwilligung dürfen wir deine Gesundheitsdaten nicht weiter verarbeiten. Ein Widerruf löscht daher dein Tagebuch, deinen Plan und deine Ergebnisse. Wenn du ein Konto hast, wird es ebenfalls gelöscht. Das lässt sich nicht rückgängig machen.',
+    consent_withdraw_confirm: 'Ja, widerrufen und löschen',
+    consent_withdrawn: 'Einwilligung widerrufen. Deine Daten wurden gelöscht.',
     plan_sub: 'Dein FODMAP-Weg in zwei Phasen',
     plan_period_pause: 'Pause in Betracht ziehen',
     plan_period_pause_sub: 'Die Periode kann Symptome um 30–40 % verstärken.',
@@ -1120,6 +1160,7 @@ const STRINGS = {
     tab_home: 'Hoy', tab_foods: 'Alimentos', tab_plan: 'Mi plan', tab_guide: 'GutGuide',
     onb_name_q: '¿Cómo te llamas?', onb_name_sub: 'Con tu nombre basta.', onb_name_ph: 'Tu nombre',
     onb_safety_q: 'Antes de empezar', onb_safety_sub: 'Una breve comprobación de salud — esto importa.',
+    onb_welcome_toast: '¡Te damos la bienvenida, {name}! 🌱', onb_welcome_toast_noname: '¡Te damos la bienvenida! 🌱',
     onb_start: 'Empezar GutBloom',
     home_greeting: 'Hola',
     home_patterns: 'Mis patrones', home_todays_meals: 'Comidas de hoy',
@@ -1430,6 +1471,22 @@ const STRINGS = {
     settings_disclaimer_title: 'Aviso de salud',
     settings_disclaimer_body: 'GutBloom es una herramienta de bienestar y seguimiento, no un dispositivo médico ni un sustituto del asesoramiento, diagnóstico o tratamiento médico profesional. No diagnostica afecciones ni reemplaza a tu médico. Ante cualquier duda médica, consulta siempre a un profesional de la salud. La dieta baja en FODMAP funciona mejor con un diagnóstico de SII y el apoyo de un dietista formado en FODMAP. Si tienes síntomas graves o alarmantes, contacta a un profesional médico.',
     settings_terms: 'Términos de servicio', settings_privacy: 'Política de privacidad',
+    consent_title: 'Tus datos de salud siguen siendo tuyos',
+    consent_sub: 'GutBloom solo funciona registrando cómo te sientes y qué comes. Eso son datos de salud, así que necesitamos tu consentimiento explícito antes de hacerte una sola pregunta.',
+    consent_point_what: 'Qué se registra: tus síntomas y su intensidad, tus comidas, el sueño, el estrés y el agua — y tu ciclo, si lo sigues.',
+    consent_point_local: 'Se queda en este teléfono. No se envía nada a ninguna parte salvo que crees una cuenta, y entonces solo para respaldarlo y sincronizarlo con tus propios dispositivos.',
+    consent_point_never: 'Nunca se venden, nunca se usan para publicidad, nunca se comparten con aseguradoras ni empleadores. En esta app no hay rastreo.',
+    consent_point_undo: 'Puedes retirarlo cuando quieras en Ajustes, lo que elimina los datos que cubre.',
+    consent_read_policy: 'Leer la política de privacidad completa',
+    consent_checkbox: 'Acepto que GutBloom registre y trate mis datos de salud para llevar a cabo el programa.',
+    consent_footnote: 'Necesario porque los datos de salud están especialmente protegidos por el RGPD (artículo 9).',
+    consent_settings_title: 'Consentimiento de datos de salud',
+    consent_settings_given: 'Diste tu consentimiento el {date}.',
+    consent_withdraw: 'Retirar el consentimiento',
+    consent_withdraw_title: '¿Retirar tu consentimiento?',
+    consent_withdraw_body: 'Sin consentimiento no podemos seguir tratando tus datos de salud, así que retirarlo elimina tu diario, tu plan y tus resultados. Si tienes una cuenta, también se elimina. No se puede deshacer.',
+    consent_withdraw_confirm: 'Sí, retirar y eliminar',
+    consent_withdrawn: 'Consentimiento retirado. Tus datos se han eliminado.',
     plan_sub: 'Tu camino FODMAP en dos fases',
     plan_period_pause: 'Considera una pausa',
     plan_period_pause_sub: 'El período puede amplificar los síntomas un 30–40 %.',
@@ -1599,6 +1656,7 @@ const STRINGS = {
     tab_home: "Aujourd'hui", tab_foods: 'Aliments', tab_plan: 'Mon plan', tab_guide: 'GutGuide',
     onb_name_q: 'Quel est ton prénom ?', onb_name_sub: 'Ton prénom suffit.', onb_name_ph: 'Ton prénom',
     onb_safety_q: 'Avant de commencer', onb_safety_sub: 'Une rapide vérification de santé — c\'est important.',
+    onb_welcome_toast: 'Bienvenue, {name} 🌱', onb_welcome_toast_noname: 'Bienvenue 🌱',
     onb_start: 'Démarrer GutBloom',
     home_greeting: 'Bonjour',
     home_patterns: 'Mes tendances', home_todays_meals: 'Repas du jour',
@@ -1909,6 +1967,22 @@ const STRINGS = {
     settings_disclaimer_title: 'Avertissement santé',
     settings_disclaimer_body: 'GutBloom est un outil de bien-être et de suivi — pas un dispositif médical, et pas un substitut aux conseils, diagnostics ou traitements médicaux professionnels. Il ne diagnostique pas les maladies et ne remplace pas ton médecin. En cas de doute médical, consulte toujours un professionnel de santé. Le parcours low-FODMAP est plus efficace avec un diagnostic de SII et l\'accompagnement d\'un(e) diététicien(ne) formé(e) au FODMAP. Si tu as des symptômes graves ou inquiétants, contacte un professionnel médical.',
     settings_terms: 'Conditions d\'utilisation', settings_privacy: 'Politique de confidentialité',
+    consent_title: 'Tes données de santé restent les tiennes',
+    consent_sub: 'GutBloom ne fonctionne qu\'en enregistrant comment tu te sens et ce que tu manges. Ce sont des données de santé : il nous faut donc ton accord explicite avant de poser la moindre question.',
+    consent_point_what: 'Ce qui est enregistré : tes symptômes et leur intensité, tes repas, ton sommeil, ton stress et l\'eau — et ton cycle, si tu le suis.',
+    consent_point_local: 'Tout reste sur ce téléphone. Rien n\'est envoyé ailleurs tant que tu ne crées pas de compte, et alors uniquement pour sauvegarder et synchroniser vers tes propres appareils.',
+    consent_point_never: 'Jamais vendues, jamais utilisées pour la publicité, jamais transmises à des assureurs ou à des employeurs. Il n\'y a aucun pistage dans cette app.',
+    consent_point_undo: 'Tu peux le retirer à tout moment dans les Réglages, ce qui supprime les données concernées.',
+    consent_read_policy: 'Lire la politique de confidentialité complète',
+    consent_checkbox: 'J\'accepte que GutBloom enregistre et traite mes données de santé pour mener le programme.',
+    consent_footnote: 'Nécessaire car les données de santé sont spécialement protégées par le RGPD (article 9).',
+    consent_settings_title: 'Consentement aux données de santé',
+    consent_settings_given: 'Tu as donné ton accord le {date}.',
+    consent_withdraw: 'Retirer mon consentement',
+    consent_withdraw_title: 'Retirer ton consentement ?',
+    consent_withdraw_body: 'Sans consentement, nous ne pouvons plus traiter tes données de santé : le retirer supprime donc ton journal, ton plan et tes résultats. Si tu as un compte, il est supprimé aussi. C\'est irréversible.',
+    consent_withdraw_confirm: 'Oui, retirer et supprimer',
+    consent_withdrawn: 'Consentement retiré. Tes données ont été supprimées.',
     plan_sub: 'Ton parcours FODMAP en deux phases',
     plan_period_pause: 'Envisage une pause',
     plan_period_pause_sub: 'Les règles peuvent amplifier les symptômes de 30–40 %.',
@@ -2078,6 +2152,7 @@ const STRINGS = {
     tab_home: 'Oggi', tab_foods: 'Alimenti', tab_plan: 'Il mio piano', tab_guide: 'GutGuide',
     onb_name_q: 'Come ti chiami?', onb_name_sub: 'Basta il nome.', onb_name_ph: 'Il tuo nome',
     onb_safety_q: 'Prima di iniziare', onb_safety_sub: 'Un rapido controllo di salute — è importante.',
+    onb_welcome_toast: 'Che bello averti qui, {name} 🌱', onb_welcome_toast_noname: 'Che bello averti qui 🌱',
     onb_start: 'Inizia GutBloom',
     home_greeting: 'Ciao',
     home_patterns: 'I miei schemi', home_todays_meals: 'Pasti di oggi',
@@ -2388,6 +2463,22 @@ const STRINGS = {
     settings_disclaimer_title: 'Avviso sulla salute',
     settings_disclaimer_body: 'GutBloom è uno strumento di benessere e monitoraggio — non un dispositivo medico, e non un sostituto della consulenza, diagnosi o trattamento medico professionale. Non diagnostica condizioni né sostituisce il tuo medico. Per qualsiasi dubbio medico, rivolgiti sempre a un professionista sanitario. Il percorso low-FODMAP funziona meglio con una diagnosi di IBS e il supporto di un dietista formato sul FODMAP. Se hai sintomi gravi o allarmanti, contatta un medico.',
     settings_terms: 'Termini di servizio', settings_privacy: 'Informativa sulla privacy',
+    consent_title: 'I tuoi dati sulla salute restano tuoi',
+    consent_sub: 'GutBloom funziona solo registrando come ti senti e cosa mangi. Sono dati sulla salute, quindi ci serve il tuo consenso esplicito prima di farti una sola domanda.',
+    consent_point_what: 'Cosa viene registrato: i tuoi sintomi e la loro intensità, i pasti, il sonno, lo stress e l\'acqua — e il tuo ciclo, se lo segui.',
+    consent_point_local: 'Resta su questo telefono. Nulla viene inviato altrove se non crei un account, e in quel caso solo per salvarlo e sincronizzarlo sui tuoi dispositivi.',
+    consent_point_never: 'Mai venduti, mai usati per la pubblicità, mai condivisi con assicurazioni o datori di lavoro. In questa app non c\'è alcun tracciamento.',
+    consent_point_undo: 'Puoi revocarlo quando vuoi nelle Impostazioni: i dati che copre vengono eliminati.',
+    consent_read_policy: 'Leggi l\'informativa sulla privacy completa',
+    consent_checkbox: 'Acconsento che GutBloom registri e tratti i miei dati sulla salute per svolgere il percorso.',
+    consent_footnote: 'Necessario perché i dati sulla salute sono particolarmente protetti dal GDPR (art. 9).',
+    consent_settings_title: 'Consenso ai dati sulla salute',
+    consent_settings_given: 'Hai dato il consenso il {date}.',
+    consent_withdraw: 'Revoca il consenso',
+    consent_withdraw_title: 'Revocare il consenso?',
+    consent_withdraw_body: 'Senza consenso non possiamo continuare a trattare i tuoi dati sulla salute, quindi revocarlo elimina il diario, il piano e i risultati. Se hai un account, viene eliminato anche quello. L\'operazione non è reversibile.',
+    consent_withdraw_confirm: 'Sì, revoca ed elimina',
+    consent_withdrawn: 'Consenso revocato. I tuoi dati sono stati eliminati.',
     plan_sub: 'Il tuo percorso FODMAP in due fasi',
     plan_period_pause: 'Considera una pausa',
     plan_period_pause_sub: 'Il ciclo può amplificare i sintomi del 30–40 %.',
@@ -3828,6 +3919,16 @@ function recentMeals(log, n) {
 // Collision-resistant, globally-unique-ish id for records that will sync to a backend later.
 // (bare Date.now() collides across devices/users — this adds a random suffix.) Roughly
 // time-sortable via the base36 timestamp prefix.
+// A consent date in the reader's own language, falling back to the ISO day if the
+// platform has no data for that locale.
+function formatConsentDate(iso, lang) {
+  try {
+    return new Date(iso).toLocaleDateString(lang, { year: 'numeric', month: 'long', day: 'numeric' });
+  } catch {
+    return String(iso).slice(0, 10);
+  }
+}
+
 function uid(prefix) {
   return (prefix || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
@@ -6063,6 +6164,7 @@ const STORAGE_KEYS = {
   currentPhase:    '@gutly:currentPhase',
   phaseStartDate:  '@gutly:phaseStartDate',
   isPremium:       '@gutly:isPremium',
+  consent:         '@gutly:consent',     // the explicit health-data consent record (GDPR Art. 9(2)(a))
   periodActive:    '@gutly:periodActive',
   onboardingDone:  '@gutly:onboardingDone',
   celebratedLevel: '@gutly:celebratedLevel',
@@ -6077,9 +6179,9 @@ const STORAGE_KEYS = {
 // App state (not individual records) that follows the account to a new phone.
 // Each field is one `records` row with kind 'state' and id 'state:<field>'.
 // Premium is not in this list: it comes from the store (see purchases.ts), not from sync.
-const SYNCED_STATE_FIELDS = ['profile', 'reintroProgress', 'testHistory', 'activeTest', 'currentPhase', 'phaseStartDate', 'periodActive', 'langPref', 'celebratedLevel', 'onboardingDone'];
+const SYNCED_STATE_FIELDS = ['profile', 'reintroProgress', 'testHistory', 'activeTest', 'currentPhase', 'phaseStartDate', 'periodActive', 'langPref', 'celebratedLevel', 'onboardingDone', 'consent'];
 // Values a fresh install starts with, as JSON — used to tell real data from defaults.
-const SYNCED_STATE_DEFAULTS = { profile: '{}', reintroProgress: '{}', testHistory: '[]', activeTest: 'null', currentPhase: '"not_started"', phaseStartDate: 'null', periodActive: 'false', langPref: '"auto"', celebratedLevel: 'null', onboardingDone: 'false' };
+const SYNCED_STATE_DEFAULTS = { profile: '{}', reintroProgress: '{}', testHistory: '[]', activeTest: 'null', currentPhase: '"not_started"', phaseStartDate: 'null', periodActive: 'false', langPref: '"auto"', celebratedLevel: 'null', onboardingDone: 'false', consent: 'null' };
 
 async function storageGet(key) {
   try {
@@ -6140,6 +6242,9 @@ export default function App() {
   // can be reached. Nothing in the UI may turn this on by itself.
   const [isPremium, setIsPremium] = useState(false);
   const [customerInfo, setCustomerInfo] = useState(null);
+  // The health-data consent record, or null until it is given. Without it the app shows
+  // the consent screen instead of onboarding or the main tabs.
+  const [consent, setConsent] = useState(null);
   const applyCustomerInfo = (info) => { if (!info) return; setCustomerInfo(info); setIsPremium(hasPremium(info)); };
   const [periodActive, setPeriodActive] = useState(false);
   const [currentPhase, setCurrentPhase] = useState('not_started');
@@ -6183,7 +6288,7 @@ export default function App() {
         // Each piece loads independently. A failure on one key never blocks the rest.
         const [
           sProfile, sLang, sLog, sReintro, sHistory, sActive,
-          sPhase, sPhaseDate, sPremium, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed,
+          sPhase, sPhaseDate, sPremium, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed, sConsent,
           sStateTimes, sTombstones, sSyncedOwner,
         ] = await Promise.all([
           storageGet(STORAGE_KEYS.profile),
@@ -6200,6 +6305,7 @@ export default function App() {
           storageGet(STORAGE_KEYS.celebratedLevel),
           storageGet(STORAGE_KEYS.customFoods),
           storageGet(STORAGE_KEYS.accountBannerDismissed),
+          storageGet(STORAGE_KEYS.consent),
           storageGet(STORAGE_KEYS.syncStateTimes),
           storageGet(STORAGE_KEYS.syncTombstones),
           storageGet(STORAGE_KEYS.syncedOwner),
@@ -6223,6 +6329,7 @@ export default function App() {
         if (typeof sPhase === 'string') setCurrentPhase(sPhase);
         if (sPhaseDate === null || typeof sPhaseDate === 'string') setPhaseStartDate(sPhaseDate);
         if (typeof sPremium === 'boolean') setIsPremium(sPremium);
+        if (sConsent && typeof sConsent === 'object') setConsent(sConsent);
         if (typeof sPeriod === 'boolean') setPeriodActive(sPeriod);
         // If onboarding was completed previously, jump straight to the main screen.
         if (sOnbDone === true) setScreen('main');
@@ -6252,6 +6359,7 @@ export default function App() {
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.currentPhase, currentPhase); }, [currentPhase, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.phaseStartDate, phaseStartDate); }, [phaseStartDate, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.isPremium, isPremium); }, [isPremium, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.consent, consent); }, [consent, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.periodActive, periodActive); }, [periodActive, hydrated]);
   // Mark onboarding as done when the screen moves to 'main' for the first time.
   useEffect(() => { if (hydrated && screen === 'main') storageSet(STORAGE_KEYS.onboardingDone, true); }, [screen, hydrated]);
@@ -6294,7 +6402,7 @@ export default function App() {
   const stateTimesRef = useRef(stateTimes); stateTimesRef.current = stateTimes;
   const tombstonesRef = useRef(tombstones); tombstonesRef.current = tombstones;
   const syncedOwnerRef = useRef(syncedOwner); syncedOwnerRef.current = syncedOwner;
-  const syncedState = { profile, reintroProgress, testHistory, activeTest, currentPhase, phaseStartDate, periodActive, langPref, celebratedLevel, onboardingDone: screen === 'main' };
+  const syncedState = { profile, reintroProgress, testHistory, activeTest, currentPhase, phaseStartDate, periodActive, langPref, celebratedLevel, onboardingDone: screen === 'main', consent };
   const syncedStateRef = useRef(syncedState); syncedStateRef.current = syncedState;
   const stateJson = (v) => JSON.stringify(v === undefined ? null : v);
   // Applies a synced field that came from the cloud, with the same checks as loading from storage.
@@ -6309,6 +6417,7 @@ export default function App() {
     langPref: v => { if (typeof v === 'string') setLangPref(v); },
     celebratedLevel: v => { if (v === null || typeof v === 'number') setCelebratedLevel(v); },
     onboardingDone: v => { if (v === true) setScreen('main'); },
+    consent: v => { if (v && typeof v === 'object') setConsent(v); },
   };
 
   // Stamp the time whenever a synced field changes on this phone, so sync can
@@ -6542,6 +6651,27 @@ export default function App() {
     return () => sub.remove();
   }, []);
 
+  // Explicit consent to process health data. Stored as a record, not a flag, so there is
+  // an auditable answer to "what did this person agree to, and when" — and it is sync-ready
+  // (stable id, timestamps, ownerId slot) like every other new record.
+  const grantConsent = () => setConsent({
+    id: uid('cns'),
+    version: CONSENT_VERSION,
+    grantedAt: new Date().toISOString(),
+    lang,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ownerId: user ? user.id : null,
+  });
+
+  // Withdrawing consent has to stop the processing, so it wipes the data it covered:
+  // resetApp clears this phone and signs out, and a signed-in account is deleted outright.
+  const withdrawConsent = async () => {
+    if (user) { await deleteAccount(); return; }
+    await resetApp();
+    showToast(t('consent_withdrawn'));
+  };
+
   // Apple requires a way to re-apply a subscription the store account already paid for.
   const restorePurchase = async () => {
     const res = await restorePremium();
@@ -6571,6 +6701,10 @@ export default function App() {
     setTestHistory([]);
     setCurrentPhase('not_started');
     setPhaseStartDate(null);
+    // Consent covers the data that was just wiped, so it goes too: a fresh start asks
+    // again. Without this the persist effect would write the old record straight back,
+    // and withdrawing consent would not actually withdraw it.
+    setConsent(null);
     // Premium is not this phone's data — it belongs to the store account. Drop the
     // cached flag, then let the store say whether this person is still subscribed.
     setIsPremium(false);
@@ -6759,6 +6893,12 @@ export default function App() {
     </SafeAreaProvider>;
   }
 
+  // Nothing health-related may be asked or shown before explicit consent exists.
+  // This also catches an install whose data predates this screen.
+  if (!consent) {
+    return <ConsentScreen lang={lang} t={t} onAccept={grantConsent} />;
+  }
+
   if (screen === 'onboarding') {
     // On a new phone, signing in here restores the account's plan and data
     // (the first sync takes the cloud's state, which skips the rest of onboarding).
@@ -6773,7 +6913,7 @@ export default function App() {
         setPhaseStartDate(new Date().toISOString());
       }
       setScreen('main');
-      showToast(`Welcome, ${profile.name || 'friend'} 🌱`);
+      showToast(profile.name ? t('onb_welcome_toast', { name: profile.name }) : t('onb_welcome_toast_noname'));
     }} />
     </SafeAreaProvider>;
   }
@@ -6813,7 +6953,7 @@ export default function App() {
       }} t={t} />
       <BarcodeModal visible={modal === 'barcode'} onClose={() => setModal(null)} onComplete={(p, when) => { setModal(null); if (p && when) { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'b' + Date.now(), type: 'meal', time, items: [], productName: p.name, productRisk: p.risk, timestamp: when.toISOString() }])); showToast(t('toast_product_logged', { name: p.name })); } }} lang={lang} t={t} />
       <PaywallModal visible={modal === 'paywall' || modal?.type === 'paywall'} reason={modal?.reason} onClose={() => setModal(null)} lang={lang} t={t} onPremium={(info) => { applyCustomerInfo(info); setModal(null); showToast(t('toast_welcome_premium')); if (!user) setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 500); }} />
-      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} onRestore={restorePurchase} manageUrl={managementURL(customerInfo)} lang={lang} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
+      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} onRestore={restorePurchase} manageUrl={managementURL(customerInfo)} consent={consent} onWithdrawConsent={() => { setModal(null); withdrawConsent(); }} lang={lang} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
       <AuthModal visible={modal === 'account' || modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
       <EditEntryModal visible={modal?.type === 'edit'} entry={modal?.entry} onClose={() => setModal(null)} onUpdate={updateLogEntry} onDelete={deleteLogEntry} onLogAgain={(e) => onMealSave(e.items, new Date(), e.mealType, e.mealDishes)} lang={lang} t={t} />
       <HistoryModal visible={modal === 'history'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} onEditEntry={(entry) => setModal({ type: 'edit', entry })} lang={lang} t={t} />
@@ -6909,9 +7049,64 @@ function SafetyStep({ profile, setProfile, t }) {
   );
 }
 
+// The explicit consent gate (GDPR Art. 9(2)(a)). It comes before the first health
+// question, and before the main tabs for anyone whose data predates this screen.
+// The box starts unticked and Continue stays disabled until it is ticked: consent has
+// to be an action the person takes, never a default they fail to notice.
+function ConsentScreen({ onAccept, lang, t }) {
+  const [agreed, setAgreed] = useState(false);
+  const points = [
+    { icon: '📓', body: t('consent_point_what') },
+    { icon: '📱', body: t('consent_point_local') },
+    { icon: '🔒', body: t('consent_point_never') },
+    { icon: '🗑️', body: t('consent_point_undo') },
+  ];
+  return (
+    <SafeAreaProvider>
+    <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
+      <View style={{ flex: 1, padding: 20 }}>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+          <View style={{ alignItems: 'center', marginBottom: 18 }}>
+            <Flora size={100} mood="good" />
+          </View>
+          <Text style={{ fontSize: 26, fontWeight: '700', letterSpacing: -0.5, marginBottom: 8 }}>{t('consent_title')}</Text>
+          <Text style={{ fontSize: 14, color: '#6b7a6b', marginBottom: 20, lineHeight: 20 }}>{t('consent_sub')}</Text>
+
+          <Surface elevation={1} primaryColor={THEME.primary} style={{ backgroundColor: THEME.card, borderRadius: THEME.rCard, padding: 16 }}>
+            {points.map((row, i) => (
+              <View key={i} style={{ flexDirection: 'row', gap: 10, marginBottom: i === points.length - 1 ? 0 : 12 }}>
+                <Text importantForAccessibility="no" style={{ fontSize: 18 }}>{row.icon}</Text>
+                <Text style={{ flex: 1, fontSize: 14, color: '#5e7060', lineHeight: 21 }}>{row.body}</Text>
+              </View>
+            ))}
+          </Surface>
+
+          <TouchableOpacity onPress={() => Linking.openURL(legalUrl('privacy', lang)).catch(() => {})} accessibilityRole="link" style={{ paddingVertical: 12 }}>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#2d6a2d', textDecorationLine: 'underline' }}>{t('consent_read_policy')}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => setAgreed(a => !a)} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} accessibilityLabel={t('consent_checkbox')} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: 'white', borderWidth: 1.5, borderColor: agreed ? '#4e7d4e' : '#c4cec4', borderRadius: 16, padding: 16 }}>
+            <View importantForAccessibility="no" style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: agreed ? '#4e7d4e' : '#7a8a7a', backgroundColor: agreed ? '#4e7d4e' : 'white', alignItems: 'center', justifyContent: 'center' }}>
+              {agreed && <CheckIcon color="white" size={14} />}
+            </View>
+            <Text importantForAccessibility="no" style={{ flex: 1, fontSize: 14, color: THEME.ink, lineHeight: 20 }}>{t('consent_checkbox')}</Text>
+          </TouchableOpacity>
+          <View style={{ height: 8 }} />
+        </ScrollView>
+        <TouchableOpacity onPress={onAccept} disabled={!agreed} accessibilityRole="button" accessibilityState={{ disabled: !agreed }} style={[s.btnPrimary, !agreed && { backgroundColor: '#c0d0c0' }]}>
+          <Text style={s.btnPrimaryText}>{t('continue')}</Text>
+        </TouchableOpacity>
+        <Text style={{ fontSize: 11, color: '#647264', textAlign: 'center', marginTop: 10, lineHeight: 16 }}>{t('consent_footnote')}</Text>
+      </View>
+    </SafeAreaViewSC>
+    </SafeAreaProvider>
+  );
+}
+
 function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, onBack, t }) {
   const steps = [
-    { type: 'text', q: "What's your name?", sub: 'Just your first name is fine.', key: 'name', placeholder: 'Your name' },
+    { type: 'text', q: t('onb_name_q'), sub: t('onb_name_sub'), key: 'name', placeholder: t('onb_name_ph') },
     { type: 'info', key: '_ibs_info', q: t('onb_ibs_q'), floraMood: 'soso',
       cards: [
         { icon: '🫶', title: t('onb_ibs_card1_title'), body: t('onb_ibs_card1_body') },
@@ -6919,7 +7114,7 @@ function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, onBa
         { icon: '💡', title: t('onb_ibs_card3_title'), body: t('onb_ibs_card3_body') },
       ],
     },
-    { type: 'safety', q: 'Before we begin', sub: 'A quick health check — this matters.', key: 'safetyAck' },
+    { type: 'safety', q: t('onb_safety_q'), sub: t('onb_safety_sub'), key: 'safetyAck' },
     { type: 'choice', q: t('onb_menstruate_q'), sub: t('onb_menstruate_sub'), key: 'menstruates', opts: [
       { id: 'yes', icon: '🩸', label: t('onb_menstruate_yes') },
       { id: 'no', icon: '🚫', label: t('onb_menstruate_no') },
@@ -10245,9 +10440,10 @@ function SettingSelect({ label, sub, options, selectedIds, onToggle, multi = fal
   );
 }
 
-function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, lang, onResetApp, onSeedDemo, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, onRestore, manageUrl, syncing, lastSync, onSync, t }) {
+function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, lang, onResetApp, onSeedDemo, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, onRestore, manageUrl, consent, onWithdrawConsent, syncing, lastSync, onSync, t }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   useEffect(() => { if (!visible) { setConfirmReset(false); setConfirmDelete(false); } }, [visible]);
   const [editPhase, setEditPhase] = useState(currentPhase);
   const [weekInput, setWeekInput] = useState('1');
@@ -10345,7 +10541,7 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                     <Text style={{ fontSize: 20 }}>🌱</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('upgrade_premium')}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('upgrade')}</Text>
                     <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('settings_premium_sub')}</Text>
                   </View>
                 </View>
@@ -10512,6 +10708,29 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                 {t('settings_disclaimer_body')}
               </Text>
             </View>
+
+            {consent && (
+              <View style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0 }]}>
+                <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('consent_settings_title')}</Text>
+                <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 4, lineHeight: 18 }}>
+                  {t('consent_settings_given', { date: formatConsentDate(consent.grantedAt, lang) })}
+                </Text>
+                {confirmWithdraw ? (
+                  <View style={{ marginTop: 12 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#a03030' }}>{t('consent_withdraw_title')}</Text>
+                    <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 4, marginBottom: 12, lineHeight: 18 }}>{t('consent_withdraw_body')}</Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity onPress={() => setConfirmWithdraw(false)} accessibilityRole="button" style={[s.btnSecondary, { flex: 1 }]}><Text style={s.btnSecondaryText}>{t('cancel')}</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={onWithdrawConsent} accessibilityRole="button" style={{ flex: 1, backgroundColor: '#c85050', borderRadius: 16, padding: 16, alignItems: 'center' }}><Text style={{ color: 'white', fontSize: 14, fontWeight: '600' }}>{t('consent_withdraw_confirm')}</Text></TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity onPress={() => setConfirmWithdraw(true)} accessibilityRole="button" style={{ marginTop: 14, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#a03030' }}>{t('consent_withdraw')}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             <View style={[s.cardOutlined, { marginHorizontal: 0, marginTop: 16, paddingVertical: 4 }]}>
               {[
@@ -11142,7 +11361,7 @@ function ExportModal({ visible, onClose, report, t }) {
 
   const doShare = async () => {
     try {
-      await Share.share({ message: report, title: 'GutBloom Health Summary' });
+      await Share.share({ message: report, title: `GutBloom — ${t('export_modal_title')}` });
       setShared(true);
     } catch (e) {
       // user cancelled or share unavailable — no-op
