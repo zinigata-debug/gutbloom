@@ -86,6 +86,9 @@ const STRINGS = {
     account_delete_failed: "Couldn't delete your account. Check your connection and try again.",
     auth_title_login: 'Welcome back', auth_title_signup: 'Create your account', auth_title_reset: 'Reset password',
     auth_title_any: 'Your GutBloom account',
+    auth_sub_email_step: 'Enter your email. If you already have an account we will ask for your password — if not, you can create one.',
+    auth_password_new: 'Choose a password',
+    auth_change_email: 'Change',
     auth_sub_any: 'Enter your email and a password. If you already have an account we sign you in — if not, we create one.',
     auth_err_wrong_password: 'This email already has an account, but that password is not right. Try again, or reset it below.',
     auth_cta_account: 'Sign in or create an account',
@@ -633,6 +636,9 @@ const STRINGS = {
     account_delete_failed: 'Konto konnte nicht gelöscht werden. Prüfe deine Verbindung und versuche es erneut.',
     auth_title_login: 'Willkommen zurück', auth_title_signup: 'Konto erstellen', auth_title_reset: 'Passwort zurücksetzen',
     auth_title_any: 'Dein GutBloom-Konto',
+    auth_sub_email_step: 'Gib deine E-Mail-Adresse ein. Wenn du schon ein Konto hast, fragen wir nach deinem Passwort — wenn nicht, kannst du eines anlegen.',
+    auth_password_new: 'Passwort festlegen',
+    auth_change_email: 'Ändern',
     auth_sub_any: 'Gib deine E-Mail-Adresse und ein Passwort ein. Wenn du schon ein Konto hast, melden wir dich an — wenn nicht, legen wir eines an.',
     auth_err_wrong_password: 'Für diese E-Mail gibt es schon ein Konto, aber das Passwort stimmt nicht. Versuch es noch einmal oder setze es unten zurück.',
     auth_cta_account: 'Anmelden oder Konto anlegen',
@@ -1133,6 +1139,9 @@ const STRINGS = {
     account_delete_failed: 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.',
     auth_title_login: 'Bienvenido de nuevo', auth_title_signup: 'Crea tu cuenta', auth_title_reset: 'Restablecer contraseña',
     auth_title_any: 'Tu cuenta de GutBloom',
+    auth_sub_email_step: 'Introduce tu correo. Si ya tienes una cuenta te pediremos la contraseña; si no, puedes crear una.',
+    auth_password_new: 'Elige una contraseña',
+    auth_change_email: 'Cambiar',
     auth_sub_any: 'Introduce tu correo y una contraseña. Si ya tienes una cuenta, te conectamos; si no, la creamos.',
     auth_err_wrong_password: 'Este correo ya tiene una cuenta, pero esa contraseña no es correcta. Vuelve a intentarlo o restablécela abajo.',
     auth_cta_account: 'Iniciar sesión o crear una cuenta',
@@ -1633,6 +1642,9 @@ const STRINGS = {
     account_delete_failed: 'Impossible de supprimer le compte. Vérifie ta connexion et réessaie.',
     auth_title_login: 'Bon retour', auth_title_signup: 'Crée ton compte', auth_title_reset: 'Réinitialiser le mot de passe',
     auth_title_any: 'Ton compte GutBloom',
+    auth_sub_email_step: 'Saisis ton e-mail. Si tu as déjà un compte, on te demandera ton mot de passe ; sinon, tu pourras en créer un.',
+    auth_password_new: 'Choisis un mot de passe',
+    auth_change_email: 'Modifier',
     auth_sub_any: 'Saisis ton e-mail et un mot de passe. Si tu as déjà un compte, on te connecte ; sinon, on le crée.',
     auth_err_wrong_password: 'Cette adresse a déjà un compte, mais ce mot de passe n\'est pas le bon. Réessaie, ou réinitialise-le ci-dessous.',
     auth_cta_account: 'Se connecter ou créer un compte',
@@ -2133,6 +2145,9 @@ const STRINGS = {
     account_delete_failed: "Impossibile eliminare l'account. Controlla la connessione e riprova.",
     auth_title_login: 'Bentornato', auth_title_signup: 'Crea il tuo account', auth_title_reset: 'Reimposta password',
     auth_title_any: 'Il tuo account GutBloom',
+    auth_sub_email_step: 'Inserisci la tua e-mail. Se hai già un account ti chiederemo la password, altrimenti potrai crearne uno.',
+    auth_password_new: 'Scegli una password',
+    auth_change_email: 'Modifica',
     auth_sub_any: 'Inserisci la tua e-mail e una password. Se hai già un account ti facciamo accedere, altrimenti lo creiamo.',
     auth_err_wrong_password: 'Questa e-mail ha già un account, ma la password non è corretta. Riprova oppure reimpostala qui sotto.',
     auth_cta_account: 'Accedi o crea un account',
@@ -10201,6 +10216,12 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   // question, answerable by anyone holding the app's public key, would leak who has
   // a gut-health account.
   const [mode, setMode] = useState('auth');     // 'auth' | 'reset'
+  // The account screen asks for the email alone first, then for a password — either
+  // "enter yours" or "choose one", depending on what email_has_account says.
+  // `known` is null when we could not find out (the SQL function isn't installed, or
+  // the call failed); the password step then handles both cases on its own.
+  const [step, setStep] = useState('email');    // 'email' | 'password'
+  const [known, setKnown] = useState(null);     // true = address has an account
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);  // eye toggle for the password field
@@ -10214,8 +10235,8 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   // the requested starting mode (e.g. nudges open straight on "Create account").
   useEffect(() => {
     // Callers still ask for 'signup' or 'login'; both now land on the same screen.
-    if (visible) { setMode(initialMode === 'reset' ? 'reset' : 'auth'); }
-    else { setMode('auth'); setEmail(''); setPassword(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
+    if (visible) { setMode(initialMode === 'reset' ? 'reset' : 'auth'); setStep('email'); setKnown(null); }
+    else { setMode('auth'); setStep('email'); setKnown(null); setEmail(''); setPassword(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
   }, [visible]);
   useEffect(() => { setError(''); setNotice(''); setShowPw(false); setSentEmail(''); }, [mode]);
 
@@ -10251,6 +10272,31 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
 
   const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
+  // Step 1. Ask whether this address already has an account, then show the right
+  // second step. If the question cannot be answered we still go on — `known` stays
+  // null and the password step covers both cases.
+  const continueWithEmail = async () => {
+    const em = email.trim();
+    setError(''); setNotice('');
+    if (!emailOk(em)) { setError(t('auth_err_email')); return; }
+    setBusy(true);
+    try {
+      const { data, error: err } = await supabase.rpc('email_has_account', { check_email: em });
+      if (err) {
+        console.warn('[gutly] email_has_account unavailable:', err.message);
+        setKnown(null);
+      } else {
+        setKnown(data === true);
+      }
+    } catch (e) {
+      console.warn('[gutly] email_has_account failed:', e && e.message);
+      setKnown(null);
+    } finally {
+      setBusy(false);
+      setStep('password');
+    }
+  };
+
   const submit = async () => {
     const em = email.trim();
     setError(''); setNotice('');
@@ -10261,10 +10307,19 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
     }
     setBusy(true);
     try {
-      if (mode === 'auth') {
-        // Try to register first. Supabase answers in a way that tells us whether the
-        // address is already taken — either an "already registered" error, or (with
-        // email confirmation on) a user object with no identities and no mail sent.
+      if (mode === 'auth' && known === true) {
+        // Known address: this is a sign-in, and a failure here is a wrong password.
+        const { error: err } = await supabase.auth.signInWithPassword({ email: em, password });
+        if (err) {
+          setError(/invalid login credentials/i.test(err.message || '')
+            ? t('auth_err_wrong_password')
+            : friendlyAuthError(err, t));
+        }
+        return;   // success → the App listener closes the modal
+      } else if (mode === 'auth') {
+        // New address, or we could not find out. Registering also tells us if it was
+        // taken after all (someone could have signed up between the two steps), so
+        // this one path is correct either way.
         const { data, error: err } = await supabase.auth.signUp({ email: em, password });
         const taken = (err && /already registered|already been registered|user already exists/i.test(err.message || ''))
           || (!err && data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
@@ -10297,9 +10352,22 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
     }
   };
 
-  const title = mode === 'reset' ? t('auth_title_reset') : t('auth_title_any');
-  const subtitle = mode === 'reset' ? t('auth_sub_reset') : t('auth_sub_any');
-  const cta = mode === 'reset' ? t('auth_send_reset') : t('continue');
+  const atEmailStep = mode === 'auth' && step === 'email';
+  const title = mode === 'reset' ? t('auth_title_reset')
+    : atEmailStep ? t('auth_title_any')
+    : known === true ? t('auth_title_login')
+    : known === false ? t('auth_title_signup')
+    : t('auth_title_any');
+  const subtitle = mode === 'reset' ? t('auth_sub_reset')
+    : atEmailStep ? t('auth_sub_email_step')
+    : known === true ? t('auth_sub_login')
+    : known === false ? t('auth_sub_signup')
+    : t('auth_sub_any');
+  const cta = mode === 'reset' ? t('auth_send_reset')
+    : atEmailStep ? t('continue')
+    : known === true ? t('sign_in')
+    : known === false ? t('sign_up')
+    : t('continue');
   const inputStyle = { backgroundColor: '#f0f4f0', borderRadius: 12, padding: 14, fontSize: 16, marginTop: 6 };
 
   // A password input with a show/hide eye button. Called as a function (not a
@@ -10344,23 +10412,38 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
             <Text style={{ fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 8 }}>{title}</Text>
             <Text style={{ fontSize: 14, color: '#6b7a6b', textAlign: 'center', marginTop: 6, lineHeight: 20 }}>{subtitle}</Text>
 
-            <View style={{ marginTop: 24 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#3d4a3d' }}>{t('auth_email')}</Text>
-              <TextInput
-                value={email} onChangeText={setEmail}
-                accessibilityLabel={t('auth_email')} placeholder={t('auth_email_ph')} placeholderTextColor="#9aa89a"
-                autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress"
-                editable={!busy} style={inputStyle}
-              />
-            </View>
+            {mode !== 'reset' && step === 'password' ? (
+              // The address is settled; show it back with a way to correct it.
+              <View style={{ marginTop: 24, flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#3d4a3d' }}>{t('auth_email')}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: 16, color: THEME.ink, marginTop: 6 }}>{email.trim()}</Text>
+                </View>
+                <TouchableOpacity onPress={() => { setStep('email'); setKnown(null); setPassword(''); setError(''); }} accessibilityRole="button" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('auth_change_email')}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={{ marginTop: 24 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#3d4a3d' }}>{t('auth_email')}</Text>
+                <TextInput
+                  value={email} onChangeText={setEmail}
+                  accessibilityLabel={t('auth_email')} placeholder={t('auth_email_ph')} placeholderTextColor="#9aa89a"
+                  autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress"
+                  editable={!busy} returnKeyType="go" onSubmitEditing={mode === 'reset' ? submit : continueWithEmail}
+                  style={inputStyle}
+                />
+              </View>
+            )}
 
-            {mode !== 'reset' && pwField({
-              label: t('auth_password'), value: password, onChange: setPassword,
-              ph: t('auth_password_ph'), tc: 'password',
+            {mode !== 'reset' && step === 'password' && pwField({
+              label: known === false ? t('auth_password_new') : t('auth_password'),
+              value: password, onChange: setPassword,
+              ph: t('auth_password_ph'), tc: known === false ? 'newPassword' : 'password',
               onSubmit: submit, returnKey: 'go',
             })}
 
-            {mode !== 'reset' && (
+            {mode !== 'reset' && step === 'password' && known !== false && (
               <TouchableOpacity onPress={() => setMode('reset')} accessibilityRole="button" style={{ alignSelf: 'flex-end', marginTop: 10 }}>
                 <Text style={{ fontSize: 13, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_forgot')}</Text>
               </TouchableOpacity>
@@ -10369,7 +10452,7 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
             {!!error && <Text style={{ color: '#a03030', fontSize: 13, marginTop: 14, textAlign: 'center' }}>{error}</Text>}
             {!!notice && <Text style={{ color: '#2d6a2d', fontSize: 13, marginTop: 14, textAlign: 'center', lineHeight: 19 }}>{notice}</Text>}
 
-            <TouchableOpacity onPress={submit} disabled={busy} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 20 }, busy && { backgroundColor: '#c0d0c0' }]}>
+            <TouchableOpacity onPress={atEmailStep ? continueWithEmail : submit} disabled={busy} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 20 }, busy && { backgroundColor: '#c0d0c0' }]}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnPrimaryText}>{cta}</Text>}
             </TouchableOpacity>
 
