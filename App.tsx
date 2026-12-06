@@ -62,6 +62,15 @@ const STORE_NAME = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
 // version when the wording materially changes, so everyone is asked again.
 const CONSENT_VERSION = 1;
 
+// When the app may offer Premium on its own initiative. Each milestone fires once,
+// three in total across the whole journey, never two in one session, never within a
+// few days of the last, and never on a day with a bad flare-up logged — being asked
+// for money while feeling awful is the wrong moment. Tapping a locked feature or the
+// Settings card is the user asking us, and none of this caps that.
+const UPSELL_MAX = 3;
+const UPSELL_GAP_DAYS = 3;
+const UPSELL_FLARE_INTENSITY = 4;   // out of 5
+
 // Mirrors the OS "Reduce Motion" accessibility setting. Synced once on mount in App
 // (and on change), so animation components can skip non-essential motion. Module-level
 // because most animated components don't receive props and read it at animation time.
@@ -419,13 +428,19 @@ const STRINGS = {
     paywall_headline_default: 'Unlock the full GutBloom journey',
     paywall_sub_default: 'Premium gives you everything you need for the full elimination-to-reintroduction journey.',
     paywall_headline_reintro: 'Unlock your full reintroduction',
-    paywall_sub_reintro: 'You finished your first food challenge. Premium unlocks the remaining five FODMAP groups — the part that gives you your full personal list of safe foods.',
+    paywall_sub_reintro: 'Reintroduction is the second half of the method: you test one FODMAP group at a time to learn which ones you actually react to. Premium unlocks all six, and the personal list of safe foods they produce.',
     paywall_headline_recipes: 'Unlock all 50+ recipes',
     paywall_sub_recipes: 'You have explored the free recipes. Premium opens the complete library of elimination-safe meals across every cuisine.',
     paywall_headline_history: 'See your full pattern history',
     paywall_sub_history: 'Free shows this week. Premium keeps your full history so you can see patterns build over months.',
     paywall_headline_export: 'Export your data for your doctor',
     paywall_sub_export: 'Generate a clean PDF of your symptoms, triggers and progress to share with your doctor or dietitian.',
+    paywall_headline_elimdone: 'Four weeks in. That was the hard part.',
+    paywall_sub_elimdone: 'Your gut has had its reset. Reintroduction is what turns that into your own list of safe foods — one FODMAP group at a time, with Flora reading the results.',
+    paywall_headline_pattern: 'You just found your first pattern.',
+    paywall_sub_pattern: 'This is what the logging was for. Premium keeps your full history, so patterns build over months instead of only this week.',
+    paywall_headline_level: 'Your colony is thriving.',
+    paywall_sub_level: 'You have kept this up long enough to watch it grow. Premium opens the reintroduction journey, all 50+ recipes and the summary for your doctor.',
     paywall_feat_reintro: 'Full reintroduction', paywall_feat_reintro_sub: 'Test all 6 FODMAP groups, not just the first',
     paywall_feat_recipes: 'All 50+ recipes', paywall_feat_recipes_sub: 'Every elimination-safe meal, all cuisines',
     paywall_feat_scan: 'Your personal FODMAP map', paywall_feat_scan_sub: 'See exactly which foods and portions work for you',
@@ -507,8 +522,8 @@ const STRINGS = {
     plan_tolerated: 'Tolerated', plan_trigger: 'Trigger identified',
     plan_in_progress: 'In progress', plan_premium_tap: 'Premium — tap to unlock',
     plan_tap_start: 'Tap to start', plan_locked_until: 'Locked until ready',
-    plan_continue_reintro_title: '🌱 Continue your reintroduction',
-    plan_continue_reintro_body: 'You have completed your first food challenge. Premium unlocks the remaining five — the part that builds your full personal safe-food list.',
+    plan_continue_reintro_title: '🌱 Unlock your reintroduction',
+    plan_continue_reintro_body: 'Reintroduction is Premium: you test the six FODMAP groups one at a time, and the results become your personal safe-food list.',
     plan_disclaimer: 'This plan is general guidance, not medical advice. The low-FODMAP diet is best done with an IBS diagnosis and a FODMAP-trained dietitian. Stop and seek care if symptoms are severe.',
 
     // Active test card
@@ -938,13 +953,19 @@ const STRINGS = {
     paywall_headline_default: 'Dein GutBloom-Weg in vollem Umfang',
     paywall_sub_default: 'Premium gibt dir alles, was du für den vollständigen Weg von Elimination bis Wiedereinführung brauchst.',
     paywall_headline_reintro: 'Vollständige Wiedereinführung freischalten',
-    paywall_sub_reintro: 'Du hast deine erste Lebensmittelprüfung abgeschlossen. Premium schaltet die verbleibenden fünf FODMAP-Gruppen frei — der Teil, der dir deine persönliche Liste sicherer Lebensmittel gibt.',
+    paywall_sub_reintro: 'Die Wiedereinführung ist die zweite Hälfte der Methode: Du testest eine FODMAP-Gruppe nach der anderen und erfährst, worauf du wirklich reagierst. Premium schaltet alle sechs frei — und die persönliche Liste verträglicher Lebensmittel, die dabei entsteht.',
     paywall_headline_recipes: 'Alle 50+ Rezepte freischalten',
     paywall_sub_recipes: 'Du hast die kostenlosen Rezepte erkundet. Premium öffnet die komplette Bibliothek eliminationssicherer Mahlzeiten aus aller Welt.',
     paywall_headline_history: 'Deine vollständige Musterhistorie ansehen',
     paywall_sub_history: 'Kostenlos siehst du diese Woche. Premium speichert deine vollständige Geschichte, damit du Muster über Monate hinweg beobachten kannst.',
     paywall_headline_export: 'Deine Daten für deinen Arzt exportieren',
     paywall_sub_export: 'Erstelle ein übersichtliches PDF deiner Symptome, Auslöser und Fortschritte zum Teilen mit deinem Arzt oder Ernährungsberater.',
+    paywall_headline_elimdone: 'Vier Wochen geschafft. Das war der schwerste Teil.',
+    paywall_sub_elimdone: 'Dein Darm hatte seinen Reset. Die Wiedereinführung macht daraus deine persönliche Liste verträglicher Lebensmittel — eine FODMAP-Gruppe nach der anderen, mit Flora, die die Ergebnisse liest.',
+    paywall_headline_pattern: 'Du hast dein erstes Muster gefunden.',
+    paywall_sub_pattern: 'Genau dafür war das Erfassen da. Premium behält deine vollständige Historie, damit sich Muster über Monate zeigen und nicht nur über diese Woche.',
+    paywall_headline_level: 'Deine Kolonie gedeiht.',
+    paywall_sub_level: 'Du bist lange genug dabei, um sie wachsen zu sehen. Premium öffnet die Wiedereinführung, alle 50+ Rezepte und die Zusammenfassung für die Arztpraxis.',
     paywall_feat_reintro: 'Vollständige Wiedereinführung', paywall_feat_reintro_sub: 'Alle 6 FODMAP-Gruppen testen, nicht nur die erste',
     paywall_feat_recipes: 'Alle 50+ Rezepte', paywall_feat_recipes_sub: 'Jede eliminationssichere Mahlzeit aus aller Welt',
     paywall_feat_scan: 'Deine persönliche FODMAP-Karte', paywall_feat_scan_sub: 'Sieh genau, welche Lebensmittel und Mengen dir gut tun',
@@ -1022,8 +1043,8 @@ const STRINGS = {
     plan_tolerated: 'Vertragen', plan_trigger: 'Auslöser identifiziert',
     plan_in_progress: 'In Bearbeitung', plan_premium_tap: 'Premium — tippen zum Freischalten',
     plan_tap_start: 'Tippen zum Starten', plan_locked_until: 'Gesperrt bis bereit',
-    plan_continue_reintro_title: '🌱 Wiedereinführung fortsetzen',
-    plan_continue_reintro_body: 'Du hast deine erste Lebensmittelprüfung abgeschlossen. Premium schaltet die verbleibenden fünf frei — der Teil, der deine persönliche Liste sicherer Lebensmittel aufbaut.',
+    plan_continue_reintro_title: '🌱 Wiedereinführung freischalten',
+    plan_continue_reintro_body: 'Die Wiedereinführung ist Premium: Du testest die sechs FODMAP-Gruppen einzeln, und die Ergebnisse werden deine persönliche Liste verträglicher Lebensmittel.',
     plan_disclaimer: 'Dieser Plan ist eine allgemeine Orientierung, keine medizinische Beratung. Die Low-FODMAP-Diät gelingt am besten mit einer IBS-Diagnose und einem FODMAP-geschulten Ernährungsberater. Brich ab und suche Hilfe, wenn die Symptome schwer sind.',
     test_active_badge: 'AKTIVER TEST – TAG {day} VON 3',
     test_portion: 'Heutige Portion: {portion}',
@@ -1441,13 +1462,19 @@ const STRINGS = {
     paywall_headline_default: 'Desbloquea el recorrido completo de GutBloom',
     paywall_sub_default: 'Premium te da todo lo que necesitas para el recorrido completo de eliminación a reintroducción.',
     paywall_headline_reintro: 'Desbloquea tu reintroducción completa',
-    paywall_sub_reintro: 'Completaste tu primer desafío alimentario. Premium desbloquea los cinco grupos FODMAP restantes — la parte que te da tu lista personal de alimentos seguros.',
+    paywall_sub_reintro: 'La reintroducción es la segunda mitad del método: pruebas un grupo FODMAP cada vez para saber a cuáles reaccionas de verdad. Premium desbloquea los seis y la lista personal de alimentos seguros que generan.',
     paywall_headline_recipes: 'Desbloquea más de 50 recetas',
     paywall_sub_recipes: 'Ya exploraste las recetas gratuitas. Premium abre la biblioteca completa de comidas seguras para la eliminación de todas las cocinas.',
     paywall_headline_history: 'Ve tu historial completo de patrones',
     paywall_sub_history: 'La versión gratuita muestra esta semana. Premium guarda tu historial completo para que veas patrones acumulados durante meses.',
     paywall_headline_export: 'Exporta tus datos para tu médico',
     paywall_sub_export: 'Genera un PDF limpio de tus síntomas, desencadenantes y progreso para compartir con tu médico o dietista.',
+    paywall_headline_elimdone: 'Cuatro semanas. Esa era la parte difícil.',
+    paywall_sub_elimdone: 'Tu intestino ya ha tenido su reinicio. La reintroducción convierte eso en tu propia lista de alimentos seguros, un grupo FODMAP a la vez, con Flora interpretando los resultados.',
+    paywall_headline_pattern: 'Acabas de encontrar tu primer patrón.',
+    paywall_sub_pattern: 'Para esto servía el registro. Premium conserva tu historial completo, así los patrones se forman a lo largo de meses y no solo de esta semana.',
+    paywall_headline_level: 'Tu colonia está floreciendo.',
+    paywall_sub_level: 'Has seguido el tiempo suficiente para verla crecer. Premium abre la reintroducción, las más de 50 recetas y el resumen para tu médico.',
     paywall_feat_reintro: 'Reintroducción completa', paywall_feat_reintro_sub: 'Prueba los 6 grupos FODMAP, no solo el primero',
     paywall_feat_recipes: 'Más de 50 recetas', paywall_feat_recipes_sub: 'Todas las comidas seguras, todas las cocinas',
     paywall_feat_scan: 'Tu mapa FODMAP personal', paywall_feat_scan_sub: 'Descubre exactamente qué alimentos y porciones te sientan bien',
@@ -1525,8 +1552,8 @@ const STRINGS = {
     plan_tolerated: 'Tolerado', plan_trigger: 'Desencadenante identificado',
     plan_in_progress: 'En progreso', plan_premium_tap: 'Premium — toca para desbloquear',
     plan_tap_start: 'Toca para empezar', plan_locked_until: 'Bloqueado hasta que estés listo/a',
-    plan_continue_reintro_title: '🌱 Continúa tu reintroducción',
-    plan_continue_reintro_body: 'Completaste tu primer desafío alimentario. Premium desbloquea los cinco restantes — la parte que construye tu lista personal de alimentos seguros.',
+    plan_continue_reintro_title: '🌱 Desbloquea tu reintroducción',
+    plan_continue_reintro_body: 'La reintroducción es Premium: pruebas los seis grupos FODMAP uno a uno y los resultados forman tu lista personal de alimentos seguros.',
     plan_disclaimer: 'Este plan es una orientación general, no un consejo médico. La dieta baja en FODMAP funciona mejor con un diagnóstico de SII y un dietista formado en FODMAP. Detente y busca atención si los síntomas son graves.',
     test_active_badge: 'TEST ACTIVO - DÍA {day} DE 3',
     test_portion: 'Porción de hoy: {portion}',
@@ -1944,13 +1971,19 @@ const STRINGS = {
     paywall_headline_default: 'Débloque le parcours GutBloom complet',
     paywall_sub_default: 'Premium te donne tout ce qu\'il faut pour le parcours complet d\'élimination à réintroduction.',
     paywall_headline_reintro: 'Débloque ta réintroduction complète',
-    paywall_sub_reintro: 'Tu as terminé ton premier défi alimentaire. Premium débloque les cinq groupes FODMAP restants — la partie qui te donne ta liste personnelle d\'aliments sûrs.',
+    paywall_sub_reintro: 'La réintroduction est la seconde moitié de la méthode : tu testes un groupe FODMAP à la fois pour savoir auxquels tu réagis vraiment. Premium débloque les six, et la liste personnelle d\'aliments sûrs qui en sort.',
     paywall_headline_recipes: 'Débloque plus de 50 recettes',
     paywall_sub_recipes: 'Tu as exploré les recettes gratuites. Premium ouvre la bibliothèque complète de repas sûrs pour l\'élimination, toutes cuisines confondues.',
     paywall_headline_history: 'Vois ton historique complet de tendances',
     paywall_sub_history: 'La version gratuite montre cette semaine. Premium garde ton historique complet pour observer les tendances sur des mois.',
     paywall_headline_export: 'Exporte tes données pour ton médecin',
     paywall_sub_export: 'Génère un PDF clair de tes symptômes, déclencheurs et progrès à partager avec ton médecin ou diététicien(ne).',
+    paywall_headline_elimdone: 'Quatre semaines. C\'était le plus dur.',
+    paywall_sub_elimdone: 'Ton intestin a eu sa remise à zéro. La réintroduction transforme cela en ta propre liste d\'aliments sûrs, un groupe FODMAP à la fois, avec Flora qui lit les résultats.',
+    paywall_headline_pattern: 'Tu viens de trouver ta première tendance.',
+    paywall_sub_pattern: 'C\'est à cela que servait le journal. Premium conserve tout ton historique, pour que les tendances se dessinent sur des mois et pas seulement sur cette semaine.',
+    paywall_headline_level: 'Ta colonie prospère.',
+    paywall_sub_level: 'Tu as tenu assez longtemps pour la voir grandir. Premium ouvre la réintroduction, les 50+ recettes et le résumé pour ton médecin.',
     paywall_feat_reintro: 'Réintroduction complète', paywall_feat_reintro_sub: 'Teste les 6 groupes FODMAP, pas seulement le premier',
     paywall_feat_recipes: 'Plus de 50 recettes', paywall_feat_recipes_sub: 'Chaque repas sûr, toutes cuisines',
     paywall_feat_scan: 'Ta carte FODMAP personnelle', paywall_feat_scan_sub: 'Découvre exactement quels aliments et quelles portions te conviennent',
@@ -2028,8 +2061,8 @@ const STRINGS = {
     plan_tolerated: 'Toléré', plan_trigger: 'Déclencheur identifié',
     plan_in_progress: 'En cours', plan_premium_tap: 'Premium — touche pour débloquer',
     plan_tap_start: 'Touche pour commencer', plan_locked_until: 'Bloqué jusqu\'à ce que tu sois prêt(e)',
-    plan_continue_reintro_title: '🌱 Continue ta réintroduction',
-    plan_continue_reintro_body: 'Tu as terminé ton premier défi alimentaire. Premium débloque les cinq restants — la partie qui construit ta liste personnelle d\'aliments sûrs.',
+    plan_continue_reintro_title: '🌱 Débloque ta réintroduction',
+    plan_continue_reintro_body: 'La réintroduction est dans Premium : tu testes les six groupes FODMAP un par un, et les résultats forment ta liste personnelle d\'aliments sûrs.',
     plan_disclaimer: 'Ce plan est une orientation générale, pas un conseil médical. Le régime pauvre en FODMAP fonctionne mieux avec un diagnostic de SII et un(e) diététicien(ne) formé(e). Arrête et consulte si les symptômes sont sévères.',
     test_active_badge: 'TEST ACTIF - JOUR {day} SUR 3',
     test_portion: 'Portion du jour : {portion}',
@@ -2447,13 +2480,19 @@ const STRINGS = {
     paywall_headline_default: 'Sblocca il percorso completo di GutBloom',
     paywall_sub_default: 'Premium ti dà tutto ciò di cui hai bisogno per il percorso completo dall\'eliminazione alla reintroduzione.',
     paywall_headline_reintro: 'Sblocca la tua reintroduzione completa',
-    paywall_sub_reintro: 'Hai completato la prima sfida alimentare. Premium sblocca i restanti cinque gruppi FODMAP — la parte che ti dà la tua lista personale di alimenti sicuri.',
+    paywall_sub_reintro: 'La reintroduzione è la seconda metà del metodo: provi un gruppo FODMAP alla volta per scoprire a quali reagisci davvero. Premium sblocca tutti e sei e l\'elenco personale di alimenti sicuri che ne deriva.',
     paywall_headline_recipes: 'Sblocca oltre 50 ricette',
     paywall_sub_recipes: 'Hai esplorato le ricette gratuite. Premium apre la libreria completa di pasti sicuri per l\'eliminazione di tutte le cucine.',
     paywall_headline_history: 'Vedi la tua cronologia completa dei pattern',
     paywall_sub_history: 'La versione gratuita mostra questa settimana. Premium conserva la tua cronologia completa per osservare i pattern nel corso dei mesi.',
     paywall_headline_export: 'Esporta i tuoi dati per il medico',
     paywall_sub_export: 'Genera un PDF chiaro dei tuoi sintomi, fattori scatenanti e progressi da condividere con il tuo medico o dietista.',
+    paywall_headline_elimdone: 'Quattro settimane. Era la parte più difficile.',
+    paywall_sub_elimdone: 'Il tuo intestino ha avuto il suo reset. La reintroduzione lo trasforma nel tuo elenco personale di alimenti sicuri, un gruppo FODMAP alla volta, con Flora che legge i risultati.',
+    paywall_headline_pattern: 'Hai trovato il tuo primo modello.',
+    paywall_sub_pattern: 'È per questo che serviva il diario. Premium conserva tutto il tuo storico, così i modelli emergono nei mesi e non solo in questa settimana.',
+    paywall_headline_level: 'La tua colonia sta prosperando.',
+    paywall_sub_level: 'Hai continuato abbastanza a lungo per vederla crescere. Premium apre la reintroduzione, le oltre 50 ricette e il riepilogo per il medico.',
     paywall_feat_reintro: 'Reintroduzione completa', paywall_feat_reintro_sub: 'Testa tutti e 6 i gruppi FODMAP, non solo il primo',
     paywall_feat_recipes: 'Oltre 50 ricette', paywall_feat_recipes_sub: 'Ogni pasto sicuro, tutte le cucine',
     paywall_feat_scan: 'La tua mappa FODMAP personale', paywall_feat_scan_sub: 'Scopri esattamente quali alimenti e porzioni fanno per te',
@@ -2531,8 +2570,8 @@ const STRINGS = {
     plan_tolerated: 'Tollerato', plan_trigger: 'Fattore scatenante identificato',
     plan_in_progress: 'In corso', plan_premium_tap: 'Premium — tocca per sbloccare',
     plan_tap_start: 'Tocca per iniziare', plan_locked_until: 'Bloccato finché non sei pronto/a',
-    plan_continue_reintro_title: '🌱 Continua la tua reintroduzione',
-    plan_continue_reintro_body: 'Hai completato la prima sfida alimentare. Premium sblocca le cinque rimanenti — la parte che costruisce la tua lista personale di alimenti sicuri.',
+    plan_continue_reintro_title: '🌱 Sblocca la tua reintroduzione',
+    plan_continue_reintro_body: 'La reintroduzione è Premium: provi i sei gruppi FODMAP uno alla volta e i risultati diventano il tuo elenco personale di alimenti sicuri.',
     plan_disclaimer: 'Questo piano è una guida generale, non un consiglio medico. La dieta low-FODMAP funziona meglio con una diagnosi di IBS e un dietista formato sul FODMAP. Fermati e cerca assistenza se i sintomi sono gravi.',
     test_active_badge: 'TEST ATTIVO - GIORNO {day} DI 3',
     test_portion: 'Porzione di oggi: {portion}',
@@ -6186,6 +6225,7 @@ const STORAGE_KEYS = {
   phaseStartDate:  '@gutly:phaseStartDate',
   isPremium:       '@gutly:isPremium',
   consent:         '@gutly:consent',     // the explicit health-data consent record (GDPR Art. 9(2)(a))
+  upsellsShown:    '@gutly:upsellsShown', // { milestone: iso } — which Premium offers have been made
   periodActive:    '@gutly:periodActive',
   onboardingDone:  '@gutly:onboardingDone',
   celebratedLevel: '@gutly:celebratedLevel',
@@ -6200,9 +6240,9 @@ const STORAGE_KEYS = {
 // App state (not individual records) that follows the account to a new phone.
 // Each field is one `records` row with kind 'state' and id 'state:<field>'.
 // Premium is not in this list: it comes from the store (see purchases.ts), not from sync.
-const SYNCED_STATE_FIELDS = ['profile', 'reintroProgress', 'testHistory', 'activeTest', 'currentPhase', 'phaseStartDate', 'periodActive', 'langPref', 'celebratedLevel', 'onboardingDone', 'consent'];
+const SYNCED_STATE_FIELDS = ['profile', 'reintroProgress', 'testHistory', 'activeTest', 'currentPhase', 'phaseStartDate', 'periodActive', 'langPref', 'celebratedLevel', 'onboardingDone', 'consent', 'upsellsShown'];
 // Values a fresh install starts with, as JSON — used to tell real data from defaults.
-const SYNCED_STATE_DEFAULTS = { profile: '{}', reintroProgress: '{}', testHistory: '[]', activeTest: 'null', currentPhase: '"not_started"', phaseStartDate: 'null', periodActive: 'false', langPref: '"auto"', celebratedLevel: 'null', onboardingDone: 'false', consent: 'null' };
+const SYNCED_STATE_DEFAULTS = { profile: '{}', reintroProgress: '{}', testHistory: '[]', activeTest: 'null', currentPhase: '"not_started"', phaseStartDate: 'null', periodActive: 'false', langPref: '"auto"', celebratedLevel: 'null', onboardingDone: 'false', consent: 'null', upsellsShown: '{}' };
 
 async function storageGet(key) {
   try {
@@ -6266,6 +6306,8 @@ export default function App() {
   // The health-data consent record, or null until it is given. Without it the app shows
   // the consent screen instead of onboarding or the main tabs.
   const [consent, setConsent] = useState(null);
+  // Which milestone Premium offers have already been made, and when.
+  const [upsellsShown, setUpsellsShown] = useState({});
   const applyCustomerInfo = (info) => { if (!info) return; setCustomerInfo(info); setIsPremium(hasPremium(info)); };
   const [periodActive, setPeriodActive] = useState(false);
   const [currentPhase, setCurrentPhase] = useState('not_started');
@@ -6309,7 +6351,7 @@ export default function App() {
         // Each piece loads independently. A failure on one key never blocks the rest.
         const [
           sProfile, sLang, sLog, sReintro, sHistory, sActive,
-          sPhase, sPhaseDate, sPremium, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed, sConsent,
+          sPhase, sPhaseDate, sPremium, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed, sConsent, sUpsells,
           sStateTimes, sTombstones, sSyncedOwner,
         ] = await Promise.all([
           storageGet(STORAGE_KEYS.profile),
@@ -6327,6 +6369,7 @@ export default function App() {
           storageGet(STORAGE_KEYS.customFoods),
           storageGet(STORAGE_KEYS.accountBannerDismissed),
           storageGet(STORAGE_KEYS.consent),
+          storageGet(STORAGE_KEYS.upsellsShown),
           storageGet(STORAGE_KEYS.syncStateTimes),
           storageGet(STORAGE_KEYS.syncTombstones),
           storageGet(STORAGE_KEYS.syncedOwner),
@@ -6351,6 +6394,7 @@ export default function App() {
         if (sPhaseDate === null || typeof sPhaseDate === 'string') setPhaseStartDate(sPhaseDate);
         if (typeof sPremium === 'boolean') setIsPremium(sPremium);
         if (sConsent && typeof sConsent === 'object') setConsent(sConsent);
+        if (sUpsells && typeof sUpsells === 'object') setUpsellsShown(sUpsells);
         if (typeof sPeriod === 'boolean') setPeriodActive(sPeriod);
         // If onboarding was completed previously, jump straight to the main screen.
         if (sOnbDone === true) setScreen('main');
@@ -6381,6 +6425,7 @@ export default function App() {
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.phaseStartDate, phaseStartDate); }, [phaseStartDate, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.isPremium, isPremium); }, [isPremium, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.consent, consent); }, [consent, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.upsellsShown, upsellsShown); }, [upsellsShown, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.periodActive, periodActive); }, [periodActive, hydrated]);
   // Mark onboarding as done when the screen moves to 'main' for the first time.
   useEffect(() => { if (hydrated && screen === 'main') storageSet(STORAGE_KEYS.onboardingDone, true); }, [screen, hydrated]);
@@ -6423,7 +6468,7 @@ export default function App() {
   const stateTimesRef = useRef(stateTimes); stateTimesRef.current = stateTimes;
   const tombstonesRef = useRef(tombstones); tombstonesRef.current = tombstones;
   const syncedOwnerRef = useRef(syncedOwner); syncedOwnerRef.current = syncedOwner;
-  const syncedState = { profile, reintroProgress, testHistory, activeTest, currentPhase, phaseStartDate, periodActive, langPref, celebratedLevel, onboardingDone: screen === 'main', consent };
+  const syncedState = { profile, reintroProgress, testHistory, activeTest, currentPhase, phaseStartDate, periodActive, langPref, celebratedLevel, onboardingDone: screen === 'main', consent, upsellsShown };
   const syncedStateRef = useRef(syncedState); syncedStateRef.current = syncedState;
   const stateJson = (v) => JSON.stringify(v === undefined ? null : v);
   // Applies a synced field that came from the cloud, with the same checks as loading from storage.
@@ -6439,6 +6484,7 @@ export default function App() {
     celebratedLevel: v => { if (v === null || typeof v === 'number') setCelebratedLevel(v); },
     onboardingDone: v => { if (v === true) setScreen('main'); },
     consent: v => { if (v && typeof v === 'object') setConsent(v); },
+    upsellsShown: v => { if (v && typeof v === 'object') setUpsellsShown(v); },
   };
 
   // Stamp the time whenever a synced field changes on this phone, so sync can
@@ -6692,6 +6738,46 @@ export default function App() {
     await resetApp();
     showToast(t('consent_withdrawn'));
   };
+
+  // --- Offering Premium at a good moment ------------------------------------------
+  // The paywall used to appear only as a locked door. These three offers come after
+  // something was achieved instead, which is both kinder and more honest about what
+  // Premium is for. Every condition in UPSELL_* is checked here, in one place.
+  const upsellThisSessionRef = useRef(false);
+  const hadFlareToday = () => {
+    const today = new Date().toDateString();
+    return logRef.current.some(e => e.type === 'symptom' && e.intensity >= UPSELL_FLARE_INTENSITY
+      && e.timestamp && new Date(e.timestamp).toDateString() === today);
+  };
+  const maybeUpsell = (milestone) => {
+    if (isPremium || !hydrated) return;
+    if (screen !== 'main' || modal) return;          // never on top of something else
+    if (upsellsShown[milestone]) return;             // this milestone has had its turn
+    if (upsellThisSessionRef.current) return;        // one per session, at most
+    const times = Object.keys(upsellsShown).map(k => Date.parse(upsellsShown[k])).filter(n => !isNaN(n));
+    if (times.length >= UPSELL_MAX) return;          // the whole budget is spent
+    const last = times.length ? Math.max.apply(null, times) : 0;
+    if (last && Date.now() - last < UPSELL_GAP_DAYS * 86400000) return;
+    if (hadFlareToday()) return;                     // not while they feel terrible
+    upsellThisSessionRef.current = true;
+    setUpsellsShown(prev => Object.assign({}, prev, { [milestone]: new Date().toISOString() }));
+    setModal({ type: 'paywall', reason: milestone });
+  };
+
+  // 1. Four weeks of elimination behind them — the hardest thing the app asks for,
+  // and the point where reintroduction is the obvious next step (same threshold the
+  // plan widget uses for "ready for reintroduction").
+  useEffect(() => {
+    if (currentPhase !== 'elimination' || !phaseStartDate) return;
+    const daysSince = Math.floor((Date.now() - new Date(phaseStartDate).getTime()) / 86400000);
+    if (Math.floor(daysSince / 7) + 1 >= 4) maybeUpsell('elimDone');
+  }, [currentPhase, phaseStartDate, hydrated, screen, modal, isPremium, upsellsShown]);
+
+  // 2. The first pattern the app finds for them: the proof that logging was worth it.
+  const patternCount = useMemo(() => detectPatterns(log, lang, 14).length, [log, lang]);
+  useEffect(() => {
+    if (patternCount > 0) maybeUpsell('pattern');
+  }, [patternCount, hydrated, screen, modal, isPremium, upsellsShown]);
 
   // Apple requires a way to re-apply a subscription the store account already paid for.
   const restorePurchase = async () => {
@@ -6992,7 +7078,7 @@ export default function App() {
       }} t={t} />
       <ColonyModal visible={modal === 'colony'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} t={t} />
       <ProgressModal visible={modal === 'progress'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} symptomFreeCount={Math.max(0, dayCount - new Set(log.filter(e => e.type === 'symptom').map(sx => (sx.timestamp || '').slice(0, 10))).size)} t={t} />
-      <LevelUpCelebration visible={levelUp != null} level={levelUp?.level} complete={levelUp?.complete} onClose={() => setLevelUp(null)} signedIn={!!user} onOpenAccount={() => { setLevelUp(null); setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 300); }} t={t} />
+      <LevelUpCelebration visible={levelUp != null} level={levelUp?.level} complete={levelUp?.complete} onClose={() => { const lv = levelUp && levelUp.level; if (lv >= 5) setTimeout(() => maybeUpsell('level'), 500); setLevelUp(null); }} signedIn={!!user} onOpenAccount={() => { setLevelUp(null); setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 300); }} t={t} />
       <LogFeedbackModal feedback={feedback} onClose={() => setFeedback(null)} t={t} />
 
       {toast && <View style={s.toast} accessibilityLiveRegion="assertive"><Text style={s.toastText}>{toast}</Text></View>}
@@ -9973,12 +10059,18 @@ function PaywallModal({ visible, onClose, onPremium, reason, lang, t }) {
     recipes: t('paywall_headline_recipes'),
     history: t('paywall_headline_history'),
     export: t('paywall_headline_export'),
+    elimDone: t('paywall_headline_elimdone'),
+    pattern: t('paywall_headline_pattern'),
+    level: t('paywall_headline_level'),
   };
   const subs = {
     reintro: t('paywall_sub_reintro'),
     recipes: t('paywall_sub_recipes'),
     history: t('paywall_sub_history'),
     export: t('paywall_sub_export'),
+    elimDone: t('paywall_sub_elimdone'),
+    pattern: t('paywall_sub_pattern'),
+    level: t('paywall_sub_level'),
   };
   const headline = headlines[reason] || t('paywall_headline_default');
   const sub = subs[reason] || t('paywall_sub_default');
