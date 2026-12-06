@@ -37,6 +37,8 @@ import { getElevation } from './elevation';
 import { Surface } from './Surface';
 import Constants from 'expo-constants';
 import * as ExpoLinking from 'expo-linking';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import * as Updates from 'expo-updates';
 import { reportCrash } from './crashReports';
 import { buyPlan, configureStore, forgetUser, getPremiumPlans, hasPremium, isStoreAvailable, managementURL, onCustomerInfo, refreshCustomerInfo, restorePremium, storeUnavailableReason } from './purchases';
@@ -211,6 +213,9 @@ const STRINGS = {
     export_share: 'Share summary',
     export_share_again: 'Share again',
     export_modal_title: 'Doctor summary',
+    export_pdf: 'Create PDF and share',
+    export_share_text: 'Share as plain text instead',
+    export_pdf_failed: 'The PDF could not be created. You can share the text version instead.',
     export_appt_title: 'A summary for your appointment',
     export_appt_body: 'This compiles your logged data, reintroduction results and observed patterns into one summary you can send to your doctor or dietitian. Tap Share to send it by email, messaging, or save it as a note.',
     export_preview_label: 'Preview',
@@ -775,6 +780,9 @@ const STRINGS = {
     export_share: 'Zusammenfassung teilen',
     export_share_again: 'Erneut teilen',
     export_modal_title: 'Arzt-Zusammenfassung',
+    export_pdf: 'PDF erstellen und teilen',
+    export_share_text: 'Stattdessen als Text teilen',
+    export_pdf_failed: 'Das PDF konnte nicht erstellt werden. Du kannst stattdessen die Textversion teilen.',
     export_appt_title: 'Eine Zusammenfassung für deinen Termin',
     export_appt_body: 'Dies kompiliert deine erfassten Daten, Wiedereinführungsergebnisse und beobachteten Muster in eine Zusammenfassung, die du an deinen Arzt oder Ernährungsberater senden kannst. Tippe auf Teilen, um sie per E-Mail, Messenger oder als Notiz zu speichern.',
     export_preview_label: 'Vorschau',
@@ -1290,6 +1298,9 @@ const STRINGS = {
     export_share: 'Compartir resumen',
     export_share_again: 'Compartir de nuevo',
     export_modal_title: 'Resumen para el médico',
+    export_pdf: 'Crear PDF y compartir',
+    export_share_text: 'Compartir como texto en su lugar',
+    export_pdf_failed: 'No se pudo crear el PDF. Puedes compartir la versión en texto.',
     export_appt_title: 'Un resumen para tu cita',
     export_appt_body: 'Esto compila tus datos registrados, los resultados de reintroducción y los patrones observados en un resumen que puedes enviar a tu médico o dietista. Toca Compartir para enviarlo por correo, mensajería o guardarlo como nota.',
     export_preview_label: 'Vista previa',
@@ -1805,6 +1816,9 @@ const STRINGS = {
     export_share: 'Partager le résumé',
     export_share_again: 'Partager à nouveau',
     export_modal_title: 'Résumé pour le médecin',
+    export_pdf: 'Créer le PDF et partager',
+    export_share_text: 'Partager en texte brut à la place',
+    export_pdf_failed: 'Le PDF n\'a pas pu être créé. Tu peux partager la version texte à la place.',
     export_appt_title: 'Un résumé pour ton rendez-vous',
     export_appt_body: 'Ceci compile tes données enregistrées, les résultats de réintroduction et les tendances observées en un résumé que tu peux envoyer à ton médecin ou diététicien. Appuie sur Partager pour l\'envoyer par e-mail, messagerie ou le sauvegarder en note.',
     export_preview_label: 'Aperçu',
@@ -2320,6 +2334,9 @@ const STRINGS = {
     export_share: 'Condividi riepilogo',
     export_share_again: 'Condividi di nuovo',
     export_modal_title: 'Riepilogo per il medico',
+    export_pdf: 'Crea PDF e condividi',
+    export_share_text: 'Condividi come testo semplice',
+    export_pdf_failed: 'Non è stato possibile creare il PDF. Puoi condividere la versione testuale.',
     export_appt_title: 'Un riepilogo per il tuo appuntamento',
     export_appt_body: 'Questo raccoglie i tuoi dati registrati, i risultati della reintroduzione e i pattern osservati in un riepilogo che puoi inviare al tuo medico o dietista. Tocca Condividi per inviarlo tramite e-mail, messaggistica o salvarlo come nota.',
     export_preview_label: 'Anteprima',
@@ -7512,6 +7529,28 @@ function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, onBa
   );
 }
 
+// The doctor summary as a printable page. It wraps the very text shown in the preview,
+// so the PDF cannot say something different from what the user read before sending it.
+// Escaping matters here: a food note containing < or & would otherwise break the page.
+function doctorReportHtml(report, title) {
+  const esc = (v) => String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { margin: 20mm 16mm; }
+  body { font: 11pt/1.5 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f2a1f; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; letter-spacing: -0.2pt; }
+  .sub { color: #5a6a5a; font-size: 9.5pt; margin: 0 0 8mm; }
+  pre { white-space: pre-wrap; word-wrap: break-word; font: 10pt/1.55 "SFMono-Regular", Menlo, Consolas, monospace; margin: 0; }
+</style></head>
+<body>
+  <h1>${esc(title)}</h1>
+  <p class="sub">GutBloom · ${esc(new Date().toLocaleDateString())}</p>
+  <pre>${esc(report)}</pre>
+</body></html>`;
+}
+
 // Rounded risk badge (Low / Moderate / High) — the recurring food-risk chip
 // used across the timeline and food list.
 function RiskPill({ cat, t }) {
@@ -11711,6 +11750,32 @@ function ExportModal({ visible, onClose, report, t }) {
   const [shared, setShared] = useState(false);
   useEffect(() => { if (visible) setShared(false); }, [visible]);
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+
+  // The paywall sells "a clean PDF", so this makes one: the report is printed to a
+  // file and handed to the system share sheet, which is what lets it reach a doctor
+  // by mail or messenger. Falls back to sharing the text if printing is unavailable.
+  const doPdf = async () => {
+    setPdfError(''); setPdfBusy(true);
+    try {
+      const { uri } = await Print.printToFileAsync({
+        html: doctorReportHtml(report, t('export_modal_title')),
+      });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: t('export_modal_title') });
+      } else {
+        await Share.share({ url: uri, title: t('export_modal_title') });
+      }
+      setShared(true);
+    } catch (e) {
+      console.warn('[gutly] pdf export failed:', e && e.message);
+      setPdfError(t('export_pdf_failed'));
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const doShare = async () => {
     try {
       await Share.share({ message: report, title: `GutBloom — ${t('export_modal_title')}` });
@@ -11742,8 +11807,14 @@ function ExportModal({ visible, onClose, report, t }) {
             <View style={{ backgroundColor: 'white', borderRadius: 14, borderWidth: 1, borderColor: '#c4cec4', padding: 14 }}>
               <Text style={{ fontSize: 11, color: '#4a5a4a', lineHeight: 17, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' }}>{report}</Text>
             </View>
-            <TouchableOpacity onPress={doShare} style={s.btnPrimary}>
-              <Text style={s.btnPrimaryText}>{shared ? t('export_share_again') : t('export_share')}</Text>
+            <TouchableOpacity onPress={doPdf} disabled={pdfBusy} accessibilityRole="button" accessibilityState={{ disabled: pdfBusy }} style={[s.btnPrimary, pdfBusy && { backgroundColor: '#c0d0c0' }]}>
+              {pdfBusy
+                ? <ActivityIndicator color="#fff" />
+                : <Text style={s.btnPrimaryText}>{t('export_pdf')}</Text>}
+            </TouchableOpacity>
+            {!!pdfError && <Text style={{ color: '#a03030', fontSize: 12, marginTop: 10, textAlign: 'center' }}>{pdfError}</Text>}
+            <TouchableOpacity onPress={doShare} accessibilityRole="button" style={[s.btnSecondary, { marginTop: 10 }]}>
+              <Text style={s.btnSecondaryText}>{shared ? t('export_share_again') : t('export_share_text')}</Text>
             </TouchableOpacity>
             {shared && (
               <Text style={{ fontSize: 12, color: '#2d6a2d', textAlign: 'center', marginTop: 10 }}>
