@@ -36,6 +36,7 @@ import { FERMENTATION_I18N, PATTERN_I18N, RECIPES_I18N, SWAPS_I18N, GROUPS_I18N,
 import { getElevation } from './elevation';
 import { Surface } from './Surface';
 import Constants from 'expo-constants';
+import * as ExpoLinking from 'expo-linking';
 import * as Updates from 'expo-updates';
 import { reportCrash } from './crashReports';
 import { buyPlan, configureStore, forgetUser, getPremiumPlans, hasPremium, isStoreAvailable, managementURL, onCustomerInfo, refreshCustomerInfo, restorePremium, storeUnavailableReason } from './purchases';
@@ -107,6 +108,11 @@ const STRINGS = {
     auth_sub_login: 'Sign in to sync your gut journey across devices.',
     auth_sub_signup: 'Your data stays yours — an account backs it up and keeps it in sync.',
     auth_sub_reset: "Enter your email and we'll send you a reset link.",
+    auth_title_newpw: 'Choose a new password',
+    auth_sub_newpw: 'Your reset link worked. Pick a new password and you are back in.',
+    auth_save_password: 'Save password',
+    auth_pw_updated: 'Password changed. You are signed in.',
+    auth_err_link: 'That link did not work. It may have expired — ask for a new one.',
     auth_email: 'Email', auth_email_ph: 'you@example.com',
     auth_password: 'Password', auth_password_ph: 'At least 6 characters',
     auth_forgot: 'Forgot password?',
@@ -666,6 +672,11 @@ const STRINGS = {
     auth_sub_login: 'Melde dich an, um deine Darm-Reise geräteübergreifend zu synchronisieren.',
     auth_sub_signup: 'Deine Daten bleiben deine — ein Konto sichert und synchronisiert sie.',
     auth_sub_reset: 'Gib deine E-Mail ein und wir senden dir einen Link zum Zurücksetzen.',
+    auth_title_newpw: 'Neues Passwort festlegen',
+    auth_sub_newpw: 'Dein Link hat funktioniert. Wähle ein neues Passwort und du bist wieder dabei.',
+    auth_save_password: 'Passwort speichern',
+    auth_pw_updated: 'Passwort geändert. Du bist angemeldet.',
+    auth_err_link: 'Dieser Link hat nicht funktioniert. Vielleicht ist er abgelaufen — fordere einen neuen an.',
     auth_email: 'E-Mail', auth_email_ph: 'du@beispiel.de',
     auth_password: 'Passwort', auth_password_ph: 'Mindestens 6 Zeichen',
     auth_forgot: 'Passwort vergessen?',
@@ -686,8 +697,6 @@ const STRINGS = {
     auth_reset_sent_body: 'Falls {email} ein Konto hat, ist ein Link zum Zurücksetzen unterwegs. Öffne ihn, um ein neues Passwort zu wählen.',
     account_nudge_title: 'Sichere deinen Fortschritt', account_nudge_sub: 'Erstelle ein kostenloses Konto, um dein Tagebuch und deine Kolonie zu sichern.', account_nudge_cta: 'Kostenloses Konto erstellen', account_nudge_row_sub: 'Tagebuch & Kolonie sichern',
     levelup_save_cta: 'Kolonie sichern — kostenloses Konto erstellen',
-    sync_now: 'Jetzt synchronisieren', sync_syncing: 'Synchronisiere…', sync_last: 'Zuletzt synchronisiert {time}', sync_never: 'Noch nicht synchronisiert', sync_failed: 'Synchronisierung fehlgeschlagen — erneuter Versuch folgt.',
-    account_sync_sub: 'Deine Einträge und eigenen Lebensmittel werden automatisch gesichert und synchronisiert.',
     auth_check_email: 'Fast geschafft! Prüfe deine E-Mails, um dein Konto zu bestätigen, und melde dich dann an.',
     auth_reset_sent: 'Falls diese E-Mail registriert ist, ist ein Link unterwegs.',
     auth_signed_out: 'Abgemeldet.', auth_welcome_toast: 'Angemeldet. Willkommen zurück! 🌱',
@@ -1178,6 +1187,11 @@ const STRINGS = {
     auth_sub_login: 'Inicia sesión para sincronizar tu progreso entre dispositivos.',
     auth_sub_signup: 'Tus datos son tuyos: una cuenta los respalda y los mantiene sincronizados.',
     auth_sub_reset: 'Introduce tu correo y te enviaremos un enlace para restablecerla.',
+    auth_title_newpw: 'Elige una nueva contraseña',
+    auth_sub_newpw: 'Tu enlace ha funcionado. Elige una contraseña nueva y vuelves a entrar.',
+    auth_save_password: 'Guardar contraseña',
+    auth_pw_updated: 'Contraseña cambiada. Has iniciado sesión.',
+    auth_err_link: 'Ese enlace no ha funcionado. Puede haber caducado: pide uno nuevo.',
     auth_email: 'Correo', auth_email_ph: 'tu@ejemplo.com',
     auth_password: 'Contraseña', auth_password_ph: 'Al menos 6 caracteres',
     auth_forgot: '¿Olvidaste tu contraseña?',
@@ -1198,8 +1212,6 @@ const STRINGS = {
     auth_reset_sent_body: 'Si {email} tiene una cuenta, el enlace para restablecer la contraseña ya va en camino. Ábrelo para elegir una nueva contraseña.',
     account_nudge_title: 'Guarda tu progreso', account_nudge_sub: 'Crea una cuenta gratis para respaldar tu diario y tu colonia.', account_nudge_cta: 'Crear cuenta gratis', account_nudge_row_sub: 'Respalda tu diario y colonia',
     levelup_save_cta: 'Guarda tu colonia: crea una cuenta gratis',
-    sync_now: 'Sincronizar ahora', sync_syncing: 'Sincronizando…', sync_last: 'Última sincronización {time}', sync_never: 'Sin sincronizar todavía', sync_failed: 'Error de sincronización — se reintentará.',
-    account_sync_sub: 'Tus registros y alimentos personalizados se guardan y sincronizan automáticamente.',
     auth_check_email: '¡Casi listo! Revisa tu correo para confirmar tu cuenta y luego inicia sesión.',
     auth_reset_sent: 'Si ese correo está registrado, el enlace ya va en camino.',
     auth_signed_out: 'Sesión cerrada.', auth_welcome_toast: 'Sesión iniciada. ¡Bienvenido de nuevo! 🌱',
@@ -1690,6 +1702,11 @@ const STRINGS = {
     auth_sub_login: 'Connecte-toi pour synchroniser ton parcours sur tous tes appareils.',
     auth_sub_signup: 'Tes données restent les tiennes — un compte les sauvegarde et les synchronise.',
     auth_sub_reset: 'Saisis ton e-mail et nous t\'enverrons un lien de réinitialisation.',
+    auth_title_newpw: 'Choisis un nouveau mot de passe',
+    auth_sub_newpw: 'Ton lien a fonctionné. Choisis un nouveau mot de passe et tu es de retour.',
+    auth_save_password: 'Enregistrer le mot de passe',
+    auth_pw_updated: 'Mot de passe modifié. Tu es connecté.',
+    auth_err_link: 'Ce lien n\'a pas fonctionné. Il a peut-être expiré — demandes-en un nouveau.',
     auth_email: 'E-mail', auth_email_ph: 'toi@exemple.com',
     auth_password: 'Mot de passe', auth_password_ph: 'Au moins 6 caractères',
     auth_forgot: 'Mot de passe oublié ?',
@@ -1710,8 +1727,6 @@ const STRINGS = {
     auth_reset_sent_body: 'Si {email} a un compte, un lien de réinitialisation est en route. Ouvre-le pour choisir un nouveau mot de passe.',
     account_nudge_title: 'Sauvegarde ta progression', account_nudge_sub: 'Crée un compte gratuit pour sauvegarder ton journal et ta colonie.', account_nudge_cta: 'Créer un compte gratuit', account_nudge_row_sub: 'Sauvegarde journal & colonie',
     levelup_save_cta: 'Sauvegarde ta colonie — crée un compte gratuit',
-    sync_now: 'Synchroniser', sync_syncing: 'Synchronisation…', sync_last: 'Dernière synchro {time}', sync_never: 'Pas encore synchronisé', sync_failed: 'Échec de la synchro — nouvelle tentative à venir.',
-    account_sync_sub: 'Tes entrées et aliments personnalisés sont sauvegardés et synchronisés automatiquement.',
     auth_check_email: 'Presque fini ! Vérifie tes e-mails pour confirmer ton compte, puis connecte-toi.',
     auth_reset_sent: 'Si cet e-mail est enregistré, un lien est en route.',
     auth_signed_out: 'Déconnecté.', auth_welcome_toast: 'Connecté. Bon retour ! 🌱',
@@ -2202,6 +2217,11 @@ const STRINGS = {
     auth_sub_login: 'Accedi per sincronizzare il tuo percorso su tutti i dispositivi.',
     auth_sub_signup: 'I tuoi dati restano tuoi — un account li salva e li mantiene sincronizzati.',
     auth_sub_reset: 'Inserisci la tua email e ti invieremo un link per reimpostarla.',
+    auth_title_newpw: 'Scegli una nuova password',
+    auth_sub_newpw: 'Il tuo link ha funzionato. Scegli una nuova password e rientri subito.',
+    auth_save_password: 'Salva password',
+    auth_pw_updated: 'Password cambiata. Hai effettuato l\'accesso.',
+    auth_err_link: 'Questo link non ha funzionato. Potrebbe essere scaduto: richiedine uno nuovo.',
     auth_email: 'Email', auth_email_ph: 'tu@esempio.com',
     auth_password: 'Password', auth_password_ph: 'Almeno 6 caratteri',
     auth_forgot: 'Password dimenticata?',
@@ -2222,8 +2242,6 @@ const STRINGS = {
     auth_reset_sent_body: 'Se {email} ha un account, il link per reimpostare la password è in arrivo. Aprilo per scegliere una nuova password.',
     account_nudge_title: 'Salva i tuoi progressi', account_nudge_sub: 'Crea un account gratuito per salvare il tuo diario e la tua colonia.', account_nudge_cta: 'Crea account gratuito', account_nudge_row_sub: 'Salva diario e colonia',
     levelup_save_cta: 'Salva la tua colonia — crea un account gratuito',
-    sync_now: 'Sincronizza ora', sync_syncing: 'Sincronizzazione…', sync_last: 'Ultima sincronizzazione {time}', sync_never: 'Non ancora sincronizzato', sync_failed: 'Sincronizzazione non riuscita — riproveremo.',
-    account_sync_sub: 'I tuoi diari e alimenti personalizzati vengono salvati e sincronizzati automaticamente.',
     auth_check_email: 'Ci siamo quasi! Controlla la tua email per confermare l\'account, poi accedi.',
     auth_reset_sent: 'Se questa email è registrata, il link è in arrivo.',
     auth_signed_out: 'Disconnesso.', auth_welcome_toast: 'Accesso eseguito. Bentornato! 🌱',
@@ -6791,6 +6809,46 @@ function GutBloomApp() {
     return () => sub.remove();
   }, []);
 
+  // --- Finishing a password reset -------------------------------------------------
+  // The mail's link comes back to the app (scheme 'gutly', or exp:// in Expo Go) with
+  // either tokens in the fragment or a PKCE code in the query. We turn that into a
+  // session and then ask for the new password. Without this the link only opens a web
+  // page and the password can never be changed from the phone at all.
+  const handleRecoveryUrl = async (url) => {
+    if (!url || url.indexOf('reset') < 0) return;
+    const parse = (part): any => {
+      const out: any = {};
+      (part || '').split('&').forEach(kv => {
+        const i = kv.indexOf('=');
+        if (i > 0) out[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+      });
+      return out;
+    };
+    const frag = url.indexOf('#') >= 0 ? parse(url.slice(url.indexOf('#') + 1)) : {};
+    const query = url.indexOf('?') >= 0 ? parse(url.slice(url.indexOf('?') + 1).split('#')[0]) : {};
+    try {
+      if (frag.access_token && frag.refresh_token) {
+        const { error } = await supabase.auth.setSession({ access_token: frag.access_token, refresh_token: frag.refresh_token });
+        if (error) throw error;
+      } else if (query.code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(query.code);
+        if (error) throw error;
+      } else {
+        return;   // a 'reset' link with nothing usable in it
+      }
+      setModal({ type: 'account', mode: 'newpw' });
+    } catch (e) {
+      console.warn('[gutly] recovery link failed:', e && e.message);
+      showToast(t('auth_err_link'));
+    }
+  };
+  useEffect(() => {
+    if (!hydrated) return;
+    Linking.getInitialURL().then(handleRecoveryUrl).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handleRecoveryUrl(e && e.url));
+    return () => sub.remove();
+  }, [hydrated]);
+
   // Explicit consent to process health data. Stored as a record, not a flag, so there is
   // an auditable answer to "what did this person agree to, and when" — and it is sync-ready
   // (stable id, timestamps, ownerId slot) like every other new record.
@@ -10382,7 +10440,7 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   // the only other screen. We never ask the backend "does this email exist" — that
   // question, answerable by anyone holding the app's public key, would leak who has
   // a gut-health account.
-  const [mode, setMode] = useState('auth');     // 'auth' | 'reset'
+  const [mode, setMode] = useState('auth');     // 'auth' | 'reset' | 'newpw'
   // The account screen asks for the email alone first, then for a password — either
   // "enter yours" or "choose one", depending on what email_has_account says.
   // `known` is null when we could not find out (the SQL function isn't installed, or
@@ -10402,13 +10460,13 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   // the requested starting mode (e.g. nudges open straight on "Create account").
   useEffect(() => {
     // Callers still ask for 'signup' or 'login'; both now land on the same screen.
-    if (visible) { setMode(initialMode === 'reset' ? 'reset' : 'auth'); setStep('email'); setKnown(null); }
+    if (visible) { setMode(initialMode === 'reset' || initialMode === 'newpw' ? initialMode : 'auth'); setStep('email'); setKnown(null); }
     else { setMode('auth'); setStep('email'); setKnown(null); setEmail(''); setPassword(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
   }, [visible]);
   useEffect(() => { setError(''); setNotice(''); setShowPw(false); setSentEmail(''); }, [mode]);
 
   // If the user signs in successfully, the App listener fires and we close.
-  useEffect(() => { if (visible && user) onClose(); }, [user, visible]);
+  useEffect(() => { if (visible && user && mode !== 'newpw') onClose(); }, [user, visible, mode]);
 
   // After sign-up, the confirmation link opens in the browser, which can't sign
   // the app in. So we keep the new password in memory (never stored) and sign in
@@ -10467,6 +10525,23 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   const submit = async () => {
     const em = email.trim();
     setError(''); setNotice('');
+    if (mode === 'newpw') {
+      // The recovery link already established the session; this just sets the password.
+      if (!password) { setError(t('auth_err_empty')); return; }
+      if (password.length < 6) { setError(t('auth_err_password_short')); return; }
+      setBusy(true);
+      try {
+        const { error: err } = await supabase.auth.updateUser({ password });
+        if (err) { setError(friendlyAuthError(err, t)); return; }
+        setNotice(t('auth_pw_updated'));
+        setTimeout(onClose, 1400);
+      } catch (e) {
+        setError(friendlyAuthError(e, t));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!emailOk(em)) { setError(t('auth_err_email')); return; }
     if (mode !== 'reset') {
       if (!password) { setError(t('auth_err_empty')); return; }
@@ -10509,7 +10584,10 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
         setSentVariant('signup'); setSentEmail(em); // show the full-screen confirmation with Flora
       } else {
         // reset: always succeed-looking so we don't reveal which emails exist
-        await supabase.auth.resetPasswordForEmail(em);
+        // Without a redirect back into the app the link opens a web page, and the
+        // password can never actually be changed. Linking.createURL gives the right
+        // form for a build (gutly://reset) and for Expo Go (exp://…/--/reset).
+        await supabase.auth.resetPasswordForEmail(em, { redirectTo: ExpoLinking.createURL('reset') });
         setSentVariant('reset'); setSentEmail(em);
       }
     } catch (e) {
@@ -10520,17 +10598,20 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   };
 
   const atEmailStep = mode === 'auth' && step === 'email';
-  const title = mode === 'reset' ? t('auth_title_reset')
+  const title = mode === 'newpw' ? t('auth_title_newpw')
+    : mode === 'reset' ? t('auth_title_reset')
     : atEmailStep ? t('auth_title_any')
     : known === true ? t('auth_title_login')
     : known === false ? t('auth_title_signup')
     : t('auth_title_any');
-  const subtitle = mode === 'reset' ? t('auth_sub_reset')
+  const subtitle = mode === 'newpw' ? t('auth_sub_newpw')
+    : mode === 'reset' ? t('auth_sub_reset')
     : atEmailStep ? t('auth_sub_email_step')
     : known === true ? t('auth_sub_login')
     : known === false ? t('auth_sub_signup')
     : t('auth_sub_any');
-  const cta = mode === 'reset' ? t('auth_send_reset')
+  const cta = mode === 'newpw' ? t('auth_save_password')
+    : mode === 'reset' ? t('auth_send_reset')
     : atEmailStep ? t('continue')
     : known === true ? t('sign_in')
     : known === false ? t('sign_up')
@@ -10579,7 +10660,7 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
             <Text style={{ fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 8 }}>{title}</Text>
             <Text style={{ fontSize: 14, color: '#6b7a6b', textAlign: 'center', marginTop: 6, lineHeight: 20 }}>{subtitle}</Text>
 
-            {mode !== 'reset' && step === 'password' ? (
+            {mode === 'newpw' ? null : mode !== 'reset' && step === 'password' ? (
               // The address is settled; show it back with a way to correct it.
               <View style={{ marginTop: 24, flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
                 <View style={{ flex: 1 }}>
@@ -10603,14 +10684,14 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
               </View>
             )}
 
-            {mode !== 'reset' && step === 'password' && pwField({
-              label: known === false ? t('auth_password_new') : t('auth_password'),
+            {(mode === 'newpw' || (mode === 'auth' && step === 'password')) && pwField({
+              label: (mode === 'newpw' || known === false) ? t('auth_password_new') : t('auth_password'),
               value: password, onChange: setPassword,
-              ph: t('auth_password_ph'), tc: known === false ? 'newPassword' : 'password',
+              ph: t('auth_password_ph'), tc: (mode === 'newpw' || known === false) ? 'newPassword' : 'password',
               onSubmit: submit, returnKey: 'go',
             })}
 
-            {mode !== 'reset' && step === 'password' && known !== false && (
+            {mode === 'auth' && step === 'password' && known !== false && (
               <TouchableOpacity onPress={() => setMode('reset')} accessibilityRole="button" style={{ alignSelf: 'flex-end', marginTop: 10 }}>
                 <Text style={{ fontSize: 13, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_forgot')}</Text>
               </TouchableOpacity>
