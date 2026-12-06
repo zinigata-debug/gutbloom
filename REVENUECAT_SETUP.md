@@ -75,7 +75,7 @@ not a bug.
 To test a real purchase:
 
 ```bash
-cd ~/Documents/GitHub/gutly && npx eas build --profile preview --platform ios
+cd ~/Documents/GitHub/gutly && npx eas-cli@latest build --profile preview --platform ios
 ```
 
 Install that build, then buy with a **sandbox tester** account (App Store Connect → *Users
@@ -110,3 +110,72 @@ features on. That toggle only exists in development builds (`__DEV__`), so it ca
 - The paywall shows the store's own localized prices, a **Restore purchase** button, the
   renewal disclosure, and links to the terms and privacy policy — all four required by
   Apple. Settings has *Restore purchase* and, for subscribers, *Manage subscription*.
+
+---
+
+# Getting a build that can actually take a payment
+
+Expo Go cannot buy anything, and — the part that wastes an afternoon if nobody tells
+you — **Google Play Billing refuses to work in a sideloaded APK**. Install an APK by
+hand and the paywall will say no products were found, which looks exactly like a bug
+in the app. The build has to reach the phone through Play.
+
+The `playtest` profile in `eas.json` exists for this: it produces an **app bundle**
+signed as a store build, which Play's Internal testing track will accept.
+
+## Android, end to end
+
+The CLI is installed globally (`eas-cli` 28.2.0, in `~/.npm-global/bin`), but this
+Mac's login shell is bash while the line that puts that folder on the PATH lives in
+`~/.zshrc`, which bash never reads — so a bare `eas` is not found. The commands below
+use `npx`, which always works. To type `eas` instead, add this line to
+`~/.bash_profile` yourself:
+
+```bash
+export PATH="$HOME/.npm-global/bin:$PATH"
+```
+
+
+```bash
+cd ~/Documents/GitHub/gutly && npx eas-cli@latest login
+```
+
+```bash
+cd ~/Documents/GitHub/gutly && npx eas-cli@latest build --profile playtest --platform android
+```
+
+Then, in Play Console, once per app:
+
+1. Create the app (package name `com.gutly.app`).
+2. **Upload the first AAB by hand** — Release → Testing → Internal testing → Create
+   new release. EAS can submit later releases, but a brand-new app with no release
+   yet usually rejects an automated upload.
+3. Monetize → Subscriptions → create `gutbloom_premium_annual` and
+   `gutbloom_premium_monthly` with their base plans, and **activate** them. Inactive
+   products are invisible to the app.
+4. Setup → License testing → add your Google account. Test purchases are then free
+   and renew every few minutes, so a renewal and an expiry can both be watched.
+5. Install the app from the Internal testing opt-in link, on the phone signed in with
+   that account. Not by sideloading.
+
+Later releases can go up with:
+
+```bash
+cd ~/Documents/GitHub/gutly && npx eas-cli@latest submit --profile playtest --platform android
+```
+
+## Version numbers
+
+`app.json` now carries `ios.buildNumber` and `android.versionCode`, both starting at
+1, because `autoIncrement` with `appVersionSource: "local"` counts from what is in the
+file. EAS bumps them and commits nothing — the new value lands in `app.json`, so push
+it or the next build starts from the old number.
+
+## iOS, when you get to it
+
+Needs the Apple Developer Program, an App Store Connect record, both subscriptions in
+*Ready to Submit*, a sandbox tester under Users and Access, and the `appl_` key in
+`app.json`. Then `npx eas-cli@latest build --profile playtest --platform ios` and TestFlight.
+
+**At submission, in-app purchases must be submitted together with the build.** A
+reviewer who finds a paywall that cannot complete a purchase rejects the app.
