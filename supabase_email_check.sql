@@ -35,3 +35,16 @@ grant execute on function public.email_has_account(text) to anon, authenticated;
 
 comment on function public.email_has_account(text) is
   'True when an account exists for this email. Called by the app before asking for a password. Returns a boolean only.';
+
+-- Tell the API layer to pick the function up at once, instead of waiting for its
+-- own refresh. Without this a fresh function can 404 for a while.
+notify pgrst, 'reload schema';
+
+-- Self-check: run the file and read this result. Both columns must be true.
+-- exists_in_public = the function was created in THIS project.
+-- anon_can_execute = the app's public key is allowed to call it.
+-- If you get no row at all, the file did not run — check you are in the project
+-- whose ref is fgpwifrdyhdigrqagnks (it appears in the dashboard URL).
+select
+  to_regprocedure('public.email_has_account(text)') is not null as exists_in_public,
+  coalesce(has_function_privilege('anon', 'public.email_has_account(text)', 'execute'), false) as anon_can_execute;
