@@ -19,7 +19,12 @@ and hardcoding one here would be the same mistake the app used to make on its pa
   1.4.1. The app is described as a journal and an educational tool, which is what it is.
 - No implication of medical supervision we do not provide; it says the diet is best
   followed alongside a doctor or dietitian.
-- No suggestion of Monash University endorsement, while still crediting the method.
+- **No institution is named.** An earlier draft credited "the published low-FODMAP method
+  developed at Monash University". That was dropped: without a licence, and without using
+  their measured food data, naming them asserts a provenance the app does not have. The
+  closing paragraph now states what is true instead — established principles as general
+  orientation, not laboratory values — and points to a clinical reference for precise
+  thresholds.
 - Nothing about AI meal scanning, which is not in the app.
 - The safety warning (blood in stool, weight loss, fever, anemia, new symptoms after
   50) is in every description, because the app screens for those on day one.
@@ -70,7 +75,7 @@ Food search, barcode scanning, logging, GutGuide and the whole elimination phase
 NOT MEDICAL ADVICE
 GutBloom is an educational and organisational tool. It does not diagnose or treat anything and is not a medical device. A low-FODMAP diet is restrictive and is best followed alongside a doctor or dietitian. It is not suitable for everyone, including people with a history of eating disorders, during pregnancy or breastfeeding, and children. If you have blood in your stool, unexplained weight loss, fever alongside gut symptoms, anemia, or new gut symptoms after the age of 50, please see a doctor before changing your diet.
 
-Based on the published low-FODMAP method developed at Monash University. GutBloom is not affiliated with, endorsed by or certified by Monash University.
+Food guidance follows established low-FODMAP principles as general orientation, not laboratory-measured values. For precise thresholds, a clinical FODMAP reference or your dietitian is the right source.
 ```
 
 **Apple subtitle** (24/30) · **keywords** (88/100) · **promotional text** (119/170)
@@ -133,7 +138,7 @@ Lebensmittelsuche, Barcode-Scan, Erfassen, GutGuide und die vollständige Elimin
 KEINE MEDIZINISCHE BERATUNG
 GutBloom ist ein Bildungs- und Organisationswerkzeug. Es diagnostiziert und behandelt nichts und ist kein Medizinprodukt. Eine Low-FODMAP-Diät ist einschränkend und sollte am besten mit ärztlicher oder ernährungsfachlicher Begleitung erfolgen. Sie ist nicht für alle geeignet, insbesondere nicht bei einer Essstörung in der Vorgeschichte, in Schwangerschaft und Stillzeit sowie für Kinder. Bei Blut im Stuhl, unerklärtem Gewichtsverlust, Fieber mit Darmbeschwerden, Anämie oder neuen Darmbeschwerden nach dem 50. Lebensjahr geh bitte zuerst zur Ärztin oder zum Arzt.
 
-Basiert auf dem veröffentlichten Low-FODMAP-Ansatz, der an der Monash University entwickelt wurde. GutBloom steht in keiner Verbindung zur Monash University und ist von ihr weder unterstützt noch zertifiziert.
+Die Lebensmittel-Hinweise folgen etablierten Low-FODMAP-Prinzipien als allgemeine Orientierung, nicht laborgemessenen Werten. Für genaue Schwellenwerte sind eine klinische FODMAP-Referenz oder deine Ernährungsfachkraft die richtige Quelle.
 ```
 
 **Apple subtitle** (28/30) · **keywords** (95/100) · **promotional text** (145/170)
@@ -196,7 +201,7 @@ La búsqueda de alimentos, el escáner de códigos de barras, el registro, GutGu
 NO ES CONSEJO MÉDICO
 GutBloom es una herramienta educativa y organizativa. No diagnostica ni trata nada y no es un producto sanitario. La dieta baja en FODMAP es restrictiva y conviene seguirla con el acompañamiento de un médico o un dietista-nutricionista. No es adecuada para todo el mundo, incluidas las personas con antecedentes de trastornos alimentarios, durante el embarazo o la lactancia, y los niños. Si tienes sangre en las heces, pérdida de peso inexplicada, fiebre junto con síntomas digestivos, anemia o síntomas digestivos nuevos después de los 50 años, consulta antes a un médico.
 
-Basado en el método bajo en FODMAP publicado y desarrollado en la Universidad Monash. GutBloom no está afiliada a la Universidad Monash ni cuenta con su respaldo o certificación.
+La guía de alimentos sigue principios establecidos de la dieta baja en FODMAP como orientación general, no valores medidos en laboratorio. Para umbrales precisos, una referencia clínica de FODMAP o tu dietista es la fuente adecuada.
 ```
 
 **Apple subtitle** (25/30) · **keywords** (95/100) · **promotional text** (130/170)
@@ -259,7 +264,7 @@ La recherche d'aliments, le scan de codes-barres, le journal, GutGuide et toute 
 PAS UN AVIS MÉDICAL
 GutBloom est un outil pédagogique et d'organisation. Il ne diagnostique ni ne traite rien et n'est pas un dispositif médical. Un régime pauvre en FODMAP est restrictif et se suit au mieux accompagné d'un médecin ou d'un diététicien. Il ne convient pas à tout le monde, notamment aux personnes ayant des antécédents de troubles du comportement alimentaire, pendant la grossesse ou l'allaitement, et aux enfants. En cas de sang dans les selles, de perte de poids inexpliquée, de fièvre accompagnant des troubles digestifs, d'anémie ou de troubles digestifs nouveaux après 50 ans, consulte d'abord un médecin.
 
-Basé sur la méthode pauvre en FODMAP publiée et développée à l'université Monash. GutBloom n'est ni affiliée à l'université Monash, ni approuvée ni certifiée par elle.
+Les indications sur les aliments suivent les principes établis du régime pauvre en FODMAP, à titre d'orientation générale, et non des valeurs mesurées en laboratoire. Pour des seuils précis, une référence clinique FODMAP ou ton diététicien est la bonne source.
 ```
 
 **Apple subtitle** (26/30) · **keywords** (91/100) · **promotional text** (141/170)
@@ -322,7 +327,7 @@ La ricerca di alimenti, la scansione dei codici a barre, il diario, GutGuide e t
 NON È UN CONSIGLIO MEDICO
 GutBloom è uno strumento educativo e organizzativo. Non diagnostica né cura nulla e non è un dispositivo medico. La dieta low FODMAP è restrittiva e si segue al meglio con il supporto di un medico o di un dietista. Non è adatta a tutti, comprese le persone con una storia di disturbi alimentari, in gravidanza o durante l'allattamento, e i bambini. In caso di sangue nelle feci, perdita di peso inspiegabile, febbre insieme a disturbi intestinali, anemia o disturbi intestinali nuovi dopo i 50 anni, consulta prima un medico.
 
-Basato sul metodo low FODMAP pubblicato e sviluppato alla Monash University. GutBloom non è affiliata alla Monash University né è da essa approvata o certificata.
+Le indicazioni sugli alimenti seguono principi consolidati della dieta low FODMAP come orientamento generale, non valori misurati in laboratorio. Per soglie precise, una fonte clinica FODMAP o il tuo dietista è il riferimento giusto.
 ```
 
 **Apple subtitle** (23/30) · **keywords** (96/100) · **promotional text** (124/170)
