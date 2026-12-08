@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GutBloom Store Copy</title>
+<meta name="claude:search" content="A review page for the GutBloom app's store listing copy in five languages. Switch language and read the app title, short description, full description and the App Store subtitle, keywords and promotional text, each with a live character count against the store limit and a button to copy it. Looks like a quiet editorial proof sheet in sage green. Useful before pasting a listing into Google Play Console or App Store Connect.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Proof sheet: one reading column, each store field as its own measured block. */
+  :root {
+    --bg: #f3f7f0;
+    --card: #ffffff;
+    --ink: #1b241b;
+    --muted: #586557;
+    --accent: #3d6a3d;
+    --line: #dbe6d8;
+    --over: #9a3030;
+    --display: "Fraunces", Georgia, "Times New Roman", serif;
+    --body: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #11160f;
+      --card: #1a211a;
+      --ink: #e7eee5;
+      --muted: #a3b2a1;
+      --accent: #8fc187;
+      --line: #2b342a;
+      --over: #e58b8b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #11160f;
+    --card: #1a211a;
+    --ink: #e7eee5;
+    --muted: #a3b2a1;
+    --accent: #8fc187;
+    --line: #2b342a;
+    --over: #e58b8b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 16px 80px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  main { max-width: 740px; margin: 0 auto; }
+  header { margin-bottom: 28px; }
+  h1 {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: clamp(28px, 6vw, 38px);
+    line-height: 1.15;
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+  .lede { color: var(--muted); margin: 0; max-width: 62ch; }
+  nav {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin: 24px 0 28px; padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  nav button {
+    font: inherit; font-weight: 600;
+    padding: 8px 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    cursor: pointer;
+  }
+  nav button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--card); }
+  nav button:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .field {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .name { font-family: var(--display); font-weight: 600; font-size: 18px; }
+  .where { color: var(--muted); font-size: 13px; flex: 1; min-width: 140px; }
+  .count { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+  .count.over { color: var(--over); font-weight: 600; }
+  .copy {
+    font: inherit; font-size: 13px; font-weight: 600;
+    padding: 5px 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: transparent; color: var(--accent);
+    cursor: pointer;
+  }
+  .text {
+    margin: 10px 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    font-size: 15.5px;
+  }
+  .text.mono { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 14px; }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 12px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--accent); }
+  .bar span.over { background: var(--over); }
+  footer { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  footer a { color: var(--accent); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>GutBloom store copy</h1>
+    <p class="lede">What Google Play and the App Store will show, in the five languages the app speaks. Counts are against each field's real limit. Nothing here is a mock-up of a store page &mdash; it is the text itself, ready to paste.</p>
+  </header>
+
+  <nav id="langs" aria-label="Language"></nav>
+  <div id="fields"></div>
+
+  <footer>
+    Generated from <code>store/listing.md</code> in the repository, so the two cannot drift.
+    Prices are deliberately absent: the stores show the real one.
+  </footer>
+</main>
+<script>
+  const DATA = {"en": {"title": "GutBloom: Low-FODMAP Diary", "short": "A guided low-FODMAP journal to find the foods behind your IBS symptoms.", "full": "GutBloom is a guided low-FODMAP journal for people living with IBS.\n\nThe low-FODMAP approach has two halves, and most apps only help with the first. GutBloom walks you through both.\n\nPHASE 1 — ELIMINATION\nEat low-FODMAP for a few weeks and let your gut settle. Log meals by searching 314 foods or scanning a barcode, and record symptoms, sleep, stress and water in a few taps. Flora, the microbe who lives in your gut, reacts as you go.\n\nPHASE 2 — REINTRODUCTION\nThis is the part that matters, and the part that gets skipped. You test one FODMAP group at a time to learn which ones you actually react to, and at what portion. What you end up with is your own list of safe foods, instead of a restrictive diet with no end date.\n\nWHAT ELSE IS IN THERE\n• 314 foods rated by portion — plenty are fine in a small serving and not in a large one\n• 50 elimination-friendly recipes\n• 50 plain answers to the questions that come up, in GutGuide\n• Patterns: when a food, a short night or a stressful day keeps turning up before your symptoms, the app says so\n• A summary PDF for your doctor or dietitian\n• English, German, Spanish, French and Italian\n\nYOUR DATA STAYS YOURS\nNo ads. No analytics. No tracking of any kind. Without an account, nothing you log ever leaves your phone. Create one only if you want your journal backed up and synced to your other devices.\n\nFREE AND PREMIUM\nFood search, barcode scanning, logging, GutGuide and the whole elimination phase are free, and stay free. Premium unlocks the reintroduction programme, all 50 recipes, your full pattern history and the doctor summary. It is an auto-renewing subscription, monthly or annual, at the price shown in the app; cancel any time in your Google Play account.\n\nNOT MEDICAL ADVICE\nGutBloom is an educational and organisational tool. It does not diagnose or treat anything and is not a medical device. A low-FODMAP diet is restrictive and is best followed alongside a doctor or dietitian. It is not suitable for everyone, including people with a history of eating disorders, during pregnancy or breastfeeding, and children. If you have blood in your stool, unexplained weight loss, fever alongside gut symptoms, anemia, or new gut symptoms after the age of 50, please see a doctor before changing your diet.\n\nBased on the published low-FODMAP method developed at Monash University. GutBloom is not affiliated with, endorsed by or certified by Monash University.", "subtitle": "Low-FODMAP diary for IBS", "keywords": "fodmap,ibs,bloating,gut health,food diary,symptom tracker,elimination,digestion,ibs diet", "promo": "The low-FODMAP diet has two halves. GutBloom walks you through both — including the reintroduction most apps leave out.", "label": "English (en-GB / en-US)"}, "de": {"title": "GutBloom: FODMAP-Tagebuch", "short": "Geführtes FODMAP-Tagebuch, um deine Reizdarm-Auslöser zu finden.", "full": "GutBloom ist ein geführtes FODMAP-Tagebuch für Menschen mit Reizdarmsyndrom.\n\nDer Low-FODMAP-Ansatz hat zwei Hälften, und die meisten Apps helfen nur bei der ersten. GutBloom begleitet dich durch beide.\n\nPHASE 1 — ELIMINATION\nIss einige Wochen Low-FODMAP und lass deinen Darm zur Ruhe kommen. Erfasse Mahlzeiten über die Suche in 314 Lebensmitteln oder per Barcode, und halte Symptome, Schlaf, Stress und Wasser mit wenigen Tipps fest. Flora, die Mikrobe in deinem Darm, reagiert mit.\n\nPHASE 2 — WIEDEREINFÜHRUNG\nDas ist der entscheidende Teil — und der, der meist übersprungen wird. Du testest eine FODMAP-Gruppe nach der anderen und erfährst, worauf du wirklich reagierst und in welcher Menge. Am Ende hast du deine persönliche Liste verträglicher Lebensmittel statt einer Diät ohne Enddatum.\n\nWAS AUSSERDEM DRIN IST\n• 314 Lebensmittel, nach Portion bewertet — viele sind in kleiner Menge unproblematisch und in großer nicht\n• 50 eliminationsfreundliche Rezepte\n• 50 klare Antworten auf die Fragen, die unterwegs auftauchen (GutGuide)\n• Muster: Wenn ein Lebensmittel, eine kurze Nacht oder ein stressiger Tag immer wieder vor deinen Beschwerden auftaucht, sagt die App es dir\n• Eine Zusammenfassung als PDF für Ärztin, Arzt oder Ernährungsfachkraft\n• Deutsch, Englisch, Spanisch, Französisch und Italienisch\n\nDEINE DATEN BLEIBEN DEINE\nKeine Werbung. Keine Analyse. Kein Tracking. Ohne Konto verlässt nichts, was du erfasst, dein Handy. Lege eines nur an, wenn du dein Tagebuch sichern und auf deine anderen Geräte synchronisieren willst.\n\nKOSTENLOS UND PREMIUM\nLebensmittelsuche, Barcode-Scan, Erfassen, GutGuide und die vollständige Eliminationsphase sind kostenlos und bleiben es. Premium schaltet die Wiedereinführung, alle 50 Rezepte, deine vollständige Musterhistorie und die Arzt-Zusammenfassung frei. Es ist ein automatisch verlängerbares Abo, monatlich oder jährlich, zum in der App angezeigten Preis; jederzeit in deinem Google-Play-Konto kündbar.\n\nKEINE MEDIZINISCHE BERATUNG\nGutBloom ist ein Bildungs- und Organisationswerkzeug. Es diagnostiziert und behandelt nichts und ist kein Medizinprodukt. Eine Low-FODMAP-Diät ist einschränkend und sollte am besten mit ärztlicher oder ernährungsfachlicher Begleitung erfolgen. Sie ist nicht für alle geeignet, insbesondere nicht bei einer Essstörung in der Vorgeschichte, in Schwangerschaft und Stillzeit sowie für Kinder. Bei Blut im Stuhl, unerklärtem Gewichtsverlust, Fieber mit Darmbeschwerden, Anämie oder neuen Darmbeschwerden nach dem 50. Lebensjahr geh bitte zuerst zur Ärztin oder zum Arzt.\n\nBasiert auf dem veröffentlichten Low-FODMAP-Ansatz, der an der Monash University entwickelt wurde. GutBloom steht in keiner Verbindung zur Monash University und ist von ihr weder unterstützt noch zertifiziert.", "subtitle": "FODMAP-Tagebuch bei Reizdarm", "keywords": "fodmap,reizdarm,blähungen,darmgesundheit,ernährungstagebuch,symptome,eliminationsdiät,verdauung", "promo": "Die Low-FODMAP-Ernährung hat zwei Hälften. GutBloom begleitet dich durch beide — auch durch die Wiedereinführung, die die meisten Apps auslassen.", "label": "Deutsch (de-DE)"}, "es": {"title": "GutBloom: Diario FODMAP", "short": "Diario FODMAP guiado para encontrar los alimentos que te desencadenan.", "full": "GutBloom es un diario FODMAP guiado para personas con síndrome del intestino irritable.\n\nEl método bajo en FODMAP tiene dos mitades, y la mayoría de las apps solo ayudan con la primera. GutBloom te acompaña en las dos.\n\nFASE 1 — ELIMINACIÓN\nCome bajo en FODMAP unas semanas y deja que tu intestino se calme. Registra comidas buscando entre 314 alimentos o escaneando un código de barras, y anota síntomas, sueño, estrés y agua en unos toques. Flora, la microbio que vive en tu intestino, reacciona contigo.\n\nFASE 2 — REINTRODUCCIÓN\nEsta es la parte que importa, y la que suele saltarse. Pruebas un grupo FODMAP cada vez para saber a cuáles reaccionas de verdad, y en qué cantidad. Lo que te queda es tu propia lista de alimentos seguros, en lugar de una dieta restrictiva sin fecha de fin.\n\nQUÉ MÁS HAY\n• 314 alimentos valorados por porción: muchos van bien en cantidad pequeña y no en grande\n• 50 recetas aptas para la fase de eliminación\n• 50 respuestas claras a las dudas que surgen, en GutGuide\n• Patrones: cuando un alimento, una noche corta o un día estresante aparece una y otra vez antes de tus síntomas, la app te lo dice\n• Un resumen en PDF para tu médico o dietista\n• Español, inglés, alemán, francés e italiano\n\nTUS DATOS SIGUEN SIENDO TUYOS\nSin publicidad. Sin analítica. Sin rastreo de ningún tipo. Sin cuenta, nada de lo que registras sale de tu teléfono. Créala solo si quieres respaldar tu diario y sincronizarlo con tus otros dispositivos.\n\nGRATIS Y PREMIUM\nLa búsqueda de alimentos, el escáner de códigos de barras, el registro, GutGuide y toda la fase de eliminación son gratis, y seguirán siéndolo. Premium desbloquea el programa de reintroducción, las 50 recetas, tu historial completo de patrones y el resumen médico. Es una suscripción de renovación automática, mensual o anual, al precio que se muestra en la app; cancélala cuando quieras en tu cuenta de Google Play.\n\nNO ES CONSEJO MÉDICO\nGutBloom es una herramienta educativa y organizativa. No diagnostica ni trata nada y no es un producto sanitario. La dieta baja en FODMAP es restrictiva y conviene seguirla con el acompañamiento de un médico o un dietista-nutricionista. No es adecuada para todo el mundo, incluidas las personas con antecedentes de trastornos alimentarios, durante el embarazo o la lactancia, y los niños. Si tienes sangre en las heces, pérdida de peso inexplicada, fiebre junto con síntomas digestivos, anemia o síntomas digestivos nuevos después de los 50 años, consulta antes a un médico.\n\nBasado en el método bajo en FODMAP publicado y desarrollado en la Universidad Monash. GutBloom no está afiliada a la Universidad Monash ni cuenta con su respaldo o certificación.", "subtitle": "Diario FODMAP para el SII", "keywords": "fodmap,sii,hinchazón,salud intestinal,diario de comidas,síntomas,dieta de eliminación,digestión", "promo": "La dieta baja en FODMAP tiene dos mitades. GutBloom te acompaña en las dos, incluida la reintroducción que casi ninguna app cubre.", "label": "Español (es-ES)"}, "fr": {"title": "GutBloom : Journal FODMAP", "short": "Journal FODMAP guidé pour trouver les aliments qui déclenchent tes symptômes.", "full": "GutBloom est un journal FODMAP guidé pour les personnes qui vivent avec le syndrome de l'intestin irritable.\n\nLa méthode pauvre en FODMAP a deux moitiés, et la plupart des applications n'aident que pour la première. GutBloom t'accompagne dans les deux.\n\nPHASE 1 — ÉLIMINATION\nMange pauvre en FODMAP pendant quelques semaines et laisse ton intestin se calmer. Note tes repas en cherchant parmi 314 aliments ou en scannant un code-barres, et enregistre symptômes, sommeil, stress et eau en quelques touches. Flora, la microbe qui vit dans ton intestin, réagit avec toi.\n\nPHASE 2 — RÉINTRODUCTION\nC'est la partie qui compte, et celle qu'on saute le plus souvent. Tu testes un groupe FODMAP à la fois pour savoir auxquels tu réagis vraiment, et à quelle portion. Il t'en reste ta propre liste d'aliments sûrs, au lieu d'un régime restrictif sans date de fin.\n\nQUOI D'AUTRE\n• 314 aliments évalués par portion : beaucoup passent très bien en petite quantité et pas en grande\n• 50 recettes compatibles avec la phase d'élimination\n• 50 réponses claires aux questions qui se posent, dans GutGuide\n• Tendances : quand un aliment, une nuit trop courte ou une journée stressante revient avant tes symptômes, l'app te le dit\n• Un résumé en PDF pour ton médecin ou ton diététicien\n• Français, anglais, allemand, espagnol et italien\n\nTES DONNÉES RESTENT LES TIENNES\nPas de publicité. Pas d'analyse d'audience. Aucun pistage. Sans compte, rien de ce que tu notes ne quitte ton téléphone. N'en crée un que si tu veux sauvegarder ton journal et le synchroniser avec tes autres appareils.\n\nGRATUIT ET PREMIUM\nLa recherche d'aliments, le scan de codes-barres, le journal, GutGuide et toute la phase d'élimination sont gratuits, et le restent. Premium débloque le programme de réintroduction, les 50 recettes, tout ton historique de tendances et le résumé pour le médecin. C'est un abonnement à renouvellement automatique, mensuel ou annuel, au prix affiché dans l'application ; résiliable à tout moment dans ton compte Google Play.\n\nPAS UN AVIS MÉDICAL\nGutBloom est un outil pédagogique et d'organisation. Il ne diagnostique ni ne traite rien et n'est pas un dispositif médical. Un régime pauvre en FODMAP est restrictif et se suit au mieux accompagné d'un médecin ou d'un diététicien. Il ne convient pas à tout le monde, notamment aux personnes ayant des antécédents de troubles du comportement alimentaire, pendant la grossesse ou l'allaitement, et aux enfants. En cas de sang dans les selles, de perte de poids inexpliquée, de fièvre accompagnant des troubles digestifs, d'anémie ou de troubles digestifs nouveaux après 50 ans, consulte d'abord un médecin.\n\nBasé sur la méthode pauvre en FODMAP publiée et développée à l'université Monash. GutBloom n'est ni affiliée à l'université Monash, ni approuvée ni certifiée par elle.", "subtitle": "Journal FODMAP pour le SII", "keywords": "fodmap,sii,ballonnements,santé intestinale,journal alimentaire,symptômes,régime élimination", "promo": "Le régime pauvre en FODMAP a deux moitiés. GutBloom t'accompagne dans les deux, y compris la réintroduction que presque aucune app ne couvre.", "label": "Français (fr-FR)"}, "it": {"title": "GutBloom: Diario FODMAP", "short": "Diario FODMAP guidato per scoprire gli alimenti che ti scatenano i sintomi.", "full": "GutBloom è un diario FODMAP guidato per chi convive con la sindrome dell'intestino irritabile.\n\nIl metodo low FODMAP ha due metà, e la maggior parte delle app aiuta solo con la prima. GutBloom ti accompagna in entrambe.\n\nFASE 1 — ELIMINAZIONE\nMangia low FODMAP per qualche settimana e lascia che il tuo intestino si calmi. Registra i pasti cercando tra 314 alimenti o scansionando un codice a barre, e annota sintomi, sonno, stress e acqua in pochi tocchi. Flora, il microbo che vive nel tuo intestino, reagisce con te.\n\nFASE 2 — REINTRODUZIONE\nÈ la parte che conta, e quella che viene saltata più spesso. Provi un gruppo FODMAP alla volta per scoprire a quali reagisci davvero, e con quale porzione. Quello che ti resta è il tuo elenco personale di alimenti sicuri, invece di una dieta restrittiva senza una fine.\n\nCOSA C'È ANCORA\n• 314 alimenti valutati per porzione: molti vanno benissimo in piccola quantità e non in grande\n• 50 ricette adatte alla fase di eliminazione\n• 50 risposte chiare alle domande che vengono, in GutGuide\n• Modelli: quando un alimento, una notte corta o una giornata stressante ricompare prima dei tuoi sintomi, l'app te lo dice\n• Un riepilogo in PDF per il tuo medico o dietista\n• Italiano, inglese, tedesco, spagnolo e francese\n\nI TUOI DATI RESTANO TUOI\nNessuna pubblicità. Nessuna analisi statistica. Nessun tracciamento. Senza account, nulla di quello che registri lascia il tuo telefono. Creane uno solo se vuoi mettere al sicuro il diario e sincronizzarlo sugli altri tuoi dispositivi.\n\nGRATIS E PREMIUM\nLa ricerca di alimenti, la scansione dei codici a barre, il diario, GutGuide e tutta la fase di eliminazione sono gratis, e restano così. Premium sblocca il percorso di reintroduzione, le 50 ricette, lo storico completo dei modelli e il riepilogo per il medico. È un abbonamento a rinnovo automatico, mensile o annuale, al prezzo mostrato nell'app; disdicibile quando vuoi dal tuo account Google Play.\n\nNON È UN CONSIGLIO MEDICO\nGutBloom è uno strumento educativo e organizzativo. Non diagnostica né cura nulla e non è un dispositivo medico. La dieta low FODMAP è restrittiva e si segue al meglio con il supporto di un medico o di un dietista. Non è adatta a tutti, comprese le persone con una storia di disturbi alimentari, in gravidanza o durante l'allattamento, e i bambini. In caso di sangue nelle feci, perdita di peso inspiegabile, febbre insieme a disturbi intestinali, anemia o disturbi intestinali nuovi dopo i 50 anni, consulta prima un medico.\n\nBasato sul metodo low FODMAP pubblicato e sviluppato alla Monash University. GutBloom non è affiliata alla Monash University né è da essa approvata o certificata.", "subtitle": "Diario FODMAP per l'IBS", "keywords": "fodmap,colon irritabile,gonfiore,salute intestinale,diario alimentare,sintomi,dieta eliminazione", "promo": "La dieta low FODMAP ha due metà. GutBloom ti accompagna in entrambe, compresa la reintroduzione che quasi nessuna app copre.", "label": "Italiano (it-IT)"}};
+  const META = {"limits": {"title": 30, "short": 80, "full": 4000, "subtitle": 30, "keywords": 100, "promo": 170}, "names": {"title": "App title", "short": "Short description", "full": "Full description", "subtitle": "Apple subtitle", "keywords": "Apple keywords", "promo": "Apple promotional text"}, "where": {"title": "Play · Main store listing", "short": "Play · shown under the title in search", "full": "Play · the body of the store page", "subtitle": "App Store only", "keywords": "App Store only · never shown to users", "promo": "App Store only · changeable without review"}, "order": ["title", "short", "full", "subtitle", "keywords", "promo"]};
+  const ORDER = ["en", "de", "es", "fr", "it"];
+  let current = "en";
+
+  const nav = document.getElementById("langs");
+  const wrap = document.getElementById("fields");
+
+  function render() {
+    nav.innerHTML = "";
+    ORDER.forEach(code => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = DATA[code].label;
+      b.setAttribute("aria-pressed", String(code === current));
+      b.addEventListener("click", () => { current = code; render(); });
+      nav.appendChild(b);
+    });
+
+    wrap.innerHTML = "";
+    META.order.forEach(key => {
+      const value = DATA[current][key];
+      const limit = META.limits[key];
+      const over = value.length > limit;
+      const pct = Math.min(100, Math.round(value.length / limit * 100));
+
+      const box = document.createElement("section");
+      box.className = "field";
+
+      const head = document.createElement("div");
+      head.className = "head";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = META.names[key];
+      const where = document.createElement("span");
+      where.className = "where";
+      where.textContent = META.where[key];
+      const count = document.createElement("span");
+      count.className = "count" + (over ? " over" : "");
+      count.textContent = value.length + " / " + limit;
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "copy";
+      copy.textContent = "Copy";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          copy.textContent = "Copied";
+          setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+        } catch (e) {
+          copy.textContent = "Select it instead";
+          setTimeout(() => { copy.textContent = "Copy"; }, 2400);
+        }
+      });
+      head.append(name, where, count, copy);
+
+      const text = document.createElement("p");
+      text.className = "text" + (key === "keywords" ? " mono" : "");
+      text.textContent = value;
+
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      const fill = document.createElement("span");
+      fill.style.width = pct + "%";
+      if (over) fill.className = "over";
+      bar.appendChild(fill);
+
+      box.append(head, text, bar);
+      wrap.appendChild(box);
+    });
+  }
+
+  render();
+</script>
+</body>
+</html>
