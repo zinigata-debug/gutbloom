@@ -108,8 +108,9 @@ So the exposure is not legal, it is credibility. The app prints "Up to 40g — L
 in a tone that implies measurement, and someone will eat 40 g of something on that basis.
 Three ways to close it, cheapest first:
 
-1. **Say "about".** `detail_portion_low` and its three siblings would read "Up to about
-   40 g" in five languages. One honest word, and it costs nothing.
+1. ~~**Say "about".**~~ Done 8 December: the four portion labels read "Up to about 40 g",
+   "Bis ca. 40 g", "Hasta unos 40 g", "Jusqu'à environ 40 g", "Fino a circa 40 g", and the
+   number finally has a space before its unit.
 2. **Have a dietitian review the 75 thresholds** and the forty most-eaten foods. A day of
    their time is what turns estimates into data, and it is the only real fix.
 3. **Licence a measured dataset** if portion precision is to be a selling point.
