@@ -85,3 +85,34 @@ receive an over-the-air fix.
   paywall's plan rows, the error screen) against the WCAG AA standing rule.
 - `tsc` noise: `t()` is declared with a required second argument, and `useState({})` leaves
   `profile` typed as `{}`. Both would need typing the whole file, not a fix.
+
+## Open question: where the food thresholds came from
+
+Asked on 8 December, and the honest answer is that nobody knows. What inspecting the
+data shows:
+
+- **The categories are sound.** Every food whose direction is well established is rated
+  correctly — onion and garlic high on fructans, apple high on fructose and sorbitol,
+  milk high on lactose, honey high on fructose, carrot and rice and blueberries low,
+  avocado and banana and broccoli moderate. That is textbook, widely published and owned
+  by nobody.
+- **Only 75 of the 314 foods carry gram thresholds at all**; the other 239 are rated by
+  category alone. The "rated by portion" claim is true of about a quarter of the list.
+- **The numbers look estimated, not measured.** 62 of the 75 `lowT` values are multiples
+  of five, clustered on 40 g, 75 g and 30 g. Laboratory values do not land like that —
+  which, incidentally, is evidence in your favour on the licensing question: these are
+  plainly not somebody's measured data.
+- **No `source` field exists** on any food.
+
+So the exposure is not legal, it is credibility. The app prints "Up to 40g — Low FODMAP"
+in a tone that implies measurement, and someone will eat 40 g of something on that basis.
+Three ways to close it, cheapest first:
+
+1. **Say "about".** `detail_portion_low` and its three siblings would read "Up to about
+   40 g" in five languages. One honest word, and it costs nothing.
+2. **Have a dietitian review the 75 thresholds** and the forty most-eaten foods. A day of
+   their time is what turns estimates into data, and it is the only real fix.
+3. **Licence a measured dataset** if portion precision is to be a selling point.
+
+Add a `source` field to the food records as they get verified, so this question has an
+answer next time it is asked.
