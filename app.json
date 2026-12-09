@@ -8,8 +8,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.gutly.app"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.gutly.app",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.gutly.app",
@@ -21,9 +25,9 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
-      ]
+        "android.permission.CAMERA"
+      ],
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -33,7 +37,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "GutBloom needs camera access to scan food barcodes and photos."
+          "cameraPermission": "GutBloom needs camera access to scan food barcodes and photos.",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -45,11 +50,17 @@
           "backgroundColor": "#e7f3df"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-status-bar",
+      "expo-sharing"
     ],
     "extra": {
       "eas": {
         "projectId": "06a91f2b-c11a-411b-92bc-666c9a4e2661"
+      },
+      "revenueCat": {
+        "ios": "",
+        "android": ""
       }
     },
     "owner": "zinigata"

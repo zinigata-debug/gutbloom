@@ -35,6 +35,13 @@ import { SafeAreaProvider, SafeAreaView as SafeAreaViewSC, useSafeAreaInsets } f
 import { FERMENTATION_I18N, PATTERN_I18N, RECIPES_I18N, SWAPS_I18N, GROUPS_I18N, LIGHTEN_TIPS } from './translations_medical';
 import { getElevation } from './elevation';
 import { Surface } from './Surface';
+import Constants from 'expo-constants';
+import * as ExpoLinking from 'expo-linking';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as Updates from 'expo-updates';
+import { reportCrash } from './crashReports';
+import { buyPlan, configureStore, forgetUser, getPremiumPlans, hasPremium, isStoreAvailable, managementURL, onCustomerInfo, refreshCustomerInfo, restorePremium, storeUnavailableReason } from './purchases';
 
 // Keep the native launch splash (configured in app.json, same #e7f3df background)
 // visible until our JS splash mounts. Without this, the OS hides its splash the
@@ -43,6 +50,32 @@ import { Surface } from './Surface';
 NativeSplash.preventAutoHideAsync().catch(() => {});
 
 const { width } = Dimensions.get('window');
+
+// The legal pages linked from Settings and from the paywall. Apple and Google both
+// require a reachable privacy policy, and a paywall must link its terms — so these
+// pages have to be live before the app can be submitted. The sources live in legal/
+// in this repo: English at the root, each translation in its own folder, so a reader
+// gets the policy in the language the app is showing them.
+const LEGAL_BASE = 'https://gutly.app';
+const legalUrl = (page, lang) => `${LEGAL_BASE}${lang && lang !== 'en' ? '/' + lang : ''}/${page}`;
+
+// The store the subscription is billed through, for the renewal disclosure.
+const STORE_NAME = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
+
+// Health data is a special category under the GDPR, so it may only be processed on
+// explicit consent (Art. 9(2)(a)). The app asks for that before the first health
+// question and records what was agreed to, when, and in which language — raise this
+// version when the wording materially changes, so everyone is asked again.
+const CONSENT_VERSION = 1;
+
+// When the app may offer Premium on its own initiative. Each milestone fires once,
+// three in total across the whole journey, never two in one session, never within a
+// few days of the last, and never on a day with a bad flare-up logged — being asked
+// for money while feeling awful is the wrong moment. Tapping a locked feature or the
+// Settings card is the user asking us, and none of this caps that.
+const UPSELL_MAX = 3;
+const UPSELL_GAP_DAYS = 3;
+const UPSELL_FLARE_INTENSITY = 4;   // out of 5
 
 // Mirrors the OS "Reduce Motion" accessibility setting. Synced once on mount in App
 // (and on change), so animation components can skip non-essential motion. Module-level
@@ -62,15 +95,31 @@ const STRINGS = {
     account: 'Account', account_sub: 'Sign in to back up and sync your journey across devices.',
     account_signed_in: 'Signed in', account_manage: 'Manage account',
     sign_in: 'Sign in', sign_up: 'Create account', sign_out: 'Sign out',
+    account_delete: 'Delete account', account_delete_title: 'Delete your account?',
+    account_delete_body: 'This permanently deletes your account and everything backed up in it (meals, symptoms, your plan and reintroduction results), and erases the data on this phone too. It cannot be undone.',
+    account_delete_confirm: 'Yes, delete everything', account_deleted: 'Your account and data have been deleted.',
+    account_delete_failed: "Couldn't delete your account. Check your connection and try again.",
     auth_title_login: 'Welcome back', auth_title_signup: 'Create your account', auth_title_reset: 'Reset password',
+    auth_title_any: 'Your GutBloom account',
+    auth_sub_email_step: 'Enter your email. If you already have an account we will ask for your password — if not, you can create one.',
+    auth_password_new: 'Choose a password',
+    auth_change_email: 'Change',
+    auth_sub_any: 'Enter your email and a password. If you already have an account we sign you in — if not, we create one.',
+    auth_err_wrong_password: 'This email already has an account, but that password is not right. Try again, or reset it below.',
+    auth_cta_account: 'Sign in or create an account',
     auth_sub_login: 'Sign in to sync your gut journey across devices.',
     auth_sub_signup: 'Your data stays yours — an account backs it up and keeps it in sync.',
     auth_sub_reset: "Enter your email and we'll send you a reset link.",
+    auth_title_newpw: 'Choose a new password',
+    auth_sub_newpw: 'Your reset link worked. Pick a new password and you are back in.',
+    auth_save_password: 'Save password',
+    auth_pw_updated: 'Password changed. You are signed in.',
+    auth_err_link: 'That link did not work. It may have expired — ask for a new one.',
     auth_email: 'Email', auth_email_ph: 'you@example.com',
     auth_password: 'Password', auth_password_ph: 'At least 6 characters',
     auth_forgot: 'Forgot password?',
     auth_to_signup: 'New here? Create an account', auth_to_login: 'Already have an account? Sign in',
-    auth_send_reset: 'Send reset link', auth_back_to_login: 'Back to sign in',
+    auth_send_reset: 'Send reset link', auth_back_to_login: 'Back to sign in', auth_confirmed_continue: "I've confirmed, continue",
     auth_err_empty: 'Please enter your email and password.',
     auth_err_email: 'Please enter a valid email address.',
     auth_err_password_short: 'Password must be at least 6 characters.',
@@ -82,7 +131,7 @@ const STRINGS = {
     auth_err_mismatch: 'Passwords do not match.',
     auth_confirm_password: 'Confirm password', auth_confirm_password_ph: 'Re-enter your password',
     auth_show_password: 'Show password', auth_hide_password: 'Hide password',
-    auth_sent_title: 'Check your email', auth_sent_body: 'We sent a confirmation link to {email}. Open it to activate your account, then come back and sign in.',
+    auth_sent_title: 'Check your email', auth_sent_body: 'We sent a confirmation link to {email}. Open it to activate your account, then come back here.',
     auth_reset_sent_body: 'If {email} has an account, a password reset link is on its way. Open it to choose a new password.',
     account_nudge_title: 'Save your progress', account_nudge_sub: 'Create a free account to back up your diary and colony.', account_nudge_cta: 'Create free account', account_nudge_row_sub: 'Back up your diary & colony',
     levelup_save_cta: 'Save your colony — create a free account',
@@ -97,6 +146,7 @@ const STRINGS = {
     tab_home: 'Today', tab_foods: 'Foods', tab_plan: 'My Plan', tab_guide: 'GutGuide',
     onb_name_q: "What's your name?", onb_name_sub: 'Just your first name is fine.', onb_name_ph: 'Your name',
     onb_safety_q: 'Before we begin', onb_safety_sub: 'A quick health check — this matters.',
+    onb_welcome_toast: 'Welcome, {name} 🌱', onb_welcome_toast_noname: 'Welcome 🌱',
     onb_start: 'Start GutBloom',
     home_greeting: 'Hi',
     home_patterns: 'My patterns', home_todays_meals: "Today's meals",
@@ -130,10 +180,10 @@ const STRINGS = {
     detail_hist_lib: 'Histamine liberator — does not contain histamine but can trigger your body to release it.',
     detail_profile_note: 'Based on your profile. Adjust in Settings.',
     detail_portion_safe: 'Safe at any portion',
-    detail_portion_low_then: 'Low up to {g}g, then moderate',
-    detail_portion_low: 'Up to {g}g — Low FODMAP',
-    detail_portion_mod: '{lo}–{hi}g — Moderate',
-    detail_portion_high_label: 'Above {g}g — High',
+    detail_portion_low_then: 'Low up to about {g} g, then moderate',
+    detail_portion_low: 'Up to about {g} g — Low FODMAP',
+    detail_portion_mod: 'About {lo}–{hi} g — Moderate',
+    detail_portion_high_label: 'More than about {g} g — High',
     detail_portion_high_note: 'High FODMAP at any portion. Avoid during elimination.',
     detail_ferm_good: 'GOOD TO KNOW', detail_ferm_caution: 'HEADS UP', detail_ferm_mixed: 'MIXED PICTURE',
     detail_trigger_note: 'A general guide for people with IBS. Your own tolerance is what matters — the reintroduction phase is how you find it.',
@@ -157,14 +207,15 @@ const STRINGS = {
     guide_count: '{n} questions', guide_no_results: 'No questions match that search. Try a different word or topic.',
     guide_flora_title: 'Curious about FODMAP?',
     guide_flora_sub: 'Flora has honest, clear answers to the most common questions.',
-    scan_limit_title: 'Monthly scans used up',
-    scan_limit_body: 'You have used all {n} AI scans for this month. Your allowance resets at the start of next month. In the meantime, you can still log meals by search or barcode — both unlimited.',
     paywall_includes: 'What Premium includes',
     pattern_watch: 'Worth watching', pattern_noticed: 'Noticed', pattern_good: 'Good sign',
     patterns_empty: 'Keep logging meals and how you feel. Patterns usually start to show after about a week of data.',
     export_share: 'Share summary',
     export_share_again: 'Share again',
     export_modal_title: 'Doctor summary',
+    export_pdf: 'Create PDF and share',
+    export_share_text: 'Share as plain text instead',
+    export_pdf_failed: 'The PDF could not be created. You can share the text version instead.',
     export_appt_title: 'A summary for your appointment',
     export_appt_body: 'This compiles your logged data, reintroduction results and observed patterns into one summary you can send to your doctor or dietitian. Tap Share to send it by email, messaging, or save it as a note.',
     export_preview_label: 'Preview',
@@ -240,7 +291,7 @@ const STRINGS = {
     home_diagnosed: "I've been to the doctor and got diagnosed",
     home_how_it_works: 'HOW IT WORKS',
     home_how_intro: 'IBS symptoms are often set off by certain foods — but the triggers are different for everyone. GutBloom guides you through a proven two-phase method to find yours.',
-    home_step1_title: 'Log meals & how you feel', home_step1_sub: 'Quick search, barcode, or AI scan',
+    home_step1_title: 'Log meals & how you feel', home_step1_sub: 'Quick search or barcode',
     home_step2_title: 'Elimination phase', home_step2_sub: 'For 4–6 weeks you eat simple, gut-friendly foods that rarely cause trouble. This calms your gut and gives you a clear, symptom-free baseline.',
     home_step3_title: 'Reintroduction phase', home_step3_sub: 'You add foods back one at a time and watch how your body reacts — this is how you pinpoint which foods are really your triggers, and which are safe.',
     home_step4_title: 'Eat with confidence', home_step4_sub: 'Build your personal list of safe foods and known triggers, so you can enjoy meals with fewer flare-ups.',
@@ -391,26 +442,38 @@ const STRINGS = {
     paywall_headline_default: 'Unlock the full GutBloom journey',
     paywall_sub_default: 'Premium gives you everything you need for the full elimination-to-reintroduction journey.',
     paywall_headline_reintro: 'Unlock your full reintroduction',
-    paywall_sub_reintro: 'You finished your first food challenge. Premium unlocks the remaining five FODMAP groups — the part that gives you your full personal list of safe foods.',
-    paywall_headline_recipes: 'Unlock all 50+ recipes',
+    paywall_sub_reintro: 'Reintroduction is the second half of the method: you test one FODMAP group at a time to learn which ones you actually react to. Premium unlocks all six, and the personal list of safe foods they produce.',
+    paywall_headline_recipes: 'Unlock all 50 recipes',
     paywall_sub_recipes: 'You have explored the free recipes. Premium opens the complete library of elimination-safe meals across every cuisine.',
     paywall_headline_history: 'See your full pattern history',
     paywall_sub_history: 'Free shows this week. Premium keeps your full history so you can see patterns build over months.',
     paywall_headline_export: 'Export your data for your doctor',
     paywall_sub_export: 'Generate a clean PDF of your symptoms, triggers and progress to share with your doctor or dietitian.',
-    paywall_headline_scan: 'AI meal scanning is a Premium feature',
-    paywall_sub_scan: 'Snap a photo of a meal for a quick FODMAP estimate. Premium includes 30 scans a month. Food search and barcode scanning stay free and unlimited.',
+    paywall_headline_elimdone: 'Four weeks in. That was the hard part.',
+    paywall_sub_elimdone: 'Your gut has had its reset. Reintroduction is what turns that into your own list of safe foods — one FODMAP group at a time, with Flora reading the results.',
+    paywall_headline_pattern: 'You just found your first pattern.',
+    paywall_sub_pattern: 'This is what the logging was for. Premium keeps your full history, so patterns build over months instead of only this week.',
+    paywall_headline_level: 'Your colony is thriving.',
+    paywall_sub_level: 'You have kept this up long enough to watch it grow. Premium opens the reintroduction journey, all 50 recipes and the summary for your doctor.',
     paywall_feat_reintro: 'Full reintroduction', paywall_feat_reintro_sub: 'Test all 6 FODMAP groups, not just the first',
-    paywall_feat_recipes: 'All 50+ recipes', paywall_feat_recipes_sub: 'Every elimination-safe meal, all cuisines',
+    paywall_feat_recipes: 'All 50 recipes', paywall_feat_recipes_sub: 'Every elimination-safe meal, all cuisines',
     paywall_feat_scan: 'Your personal FODMAP map', paywall_feat_scan_sub: 'See exactly which foods and portions work for you',
     paywall_feat_history: 'Full pattern history', paywall_feat_history_sub: 'See trends build over months, not just this week',
     paywall_feat_export: 'Doctor-ready export', paywall_feat_export_sub: 'A clean PDF of your data for appointments',
     paywall_free_note: 'Food lookup, barcode scanning, logging, GutGuide and the full elimination phase stay free — always. Premium unlocks the reintroduction journey and everything that follows.',
     paywall_best_badge: 'BEST FOR THE JOURNEY',
-    paywall_trial_note: '{price}. Cancel anytime. No ads, ever.',
     paywall_trial_btn: 'Get Premium',
-    paywall_annual_price: '€69/year · about €5.75/month',
-    paywall_monthly_price: '€8.99/month',
+    paywall_per_month: 'about {price}/month',
+    paywall_renew_note: 'Renews automatically until you cancel. Manage or cancel any time in your {store} account.',
+    paywall_restore: 'Restore purchase',
+    paywall_restore_none: 'No active subscription was found for this store account.',
+    paywall_restore_failed: 'The store could not be reached. Please try again.',
+    paywall_purchase_failed: 'The purchase could not be completed — nothing was charged.',
+    paywall_store_unavailable: 'The store cannot be reached right now, so Premium cannot be bought yet. Please try again later.',
+    paywall_store_dev: 'Purchases only work in an installed build of the app, not in Expo Go.',
+    paywall_loading_prices: 'Loading prices',
+    settings_manage_sub: 'Manage subscription',
+    settings_restore: 'Restore purchase',
     annual: 'Annual', monthly: 'Monthly',
 
     // Settings modal
@@ -438,6 +501,25 @@ const STRINGS = {
     settings_disclaimer_title: 'Health disclaimer',
     settings_disclaimer_body: 'GutBloom is a wellness and tracking tool — not a medical device, and not a substitute for professional medical advice, diagnosis, or treatment. It does not diagnose conditions or replace your doctor. Always seek the advice of your physician or a qualified health provider with any questions about a medical condition, and never disregard or delay professional advice because of something in this app. The low-FODMAP journey is best done with an IBS diagnosis and the support of a FODMAP-trained dietitian. If you have severe or alarming symptoms, contact a medical professional.',
     settings_terms: 'Terms of Service', settings_privacy: 'Privacy Policy',
+    consent_title: 'Your health data stays yours',
+    crash_title: 'Something went wrong',
+    crash_body: 'GutBloom ran into an unexpected problem on this screen. Your diary is safe — nothing has been lost. Try again, and if it keeps happening, restarting the app usually clears it.',
+    crash_retry: 'Try again',
+    consent_sub: 'GutBloom only works by recording how you feel and what you eat. That is health data, so we need your explicit agreement before asking a single question.',
+    consent_point_what: 'What gets recorded: your symptoms and how strong they are, your meals, sleep, stress and water — and your cycle, if you track it.',
+    consent_point_local: 'It stays on this phone. Nothing is sent anywhere unless you create an account, and then only to back it up and sync it to your own devices.',
+    consent_point_never: 'Never sold, never used for ads, never shared with insurers or employers. There is no tracking in this app.',
+    consent_point_undo: 'You can withdraw this at any time in Settings, which deletes the data it covers.',
+    consent_read_policy: 'Read the full privacy policy',
+    consent_checkbox: 'I agree that GutBloom may record and process my health data to run the programme.',
+    consent_footnote: 'Required because health data is specially protected under the GDPR (Article 9).',
+    consent_settings_title: 'Health data consent',
+    consent_settings_given: 'You agreed on {date}.',
+    consent_withdraw: 'Withdraw consent',
+    consent_withdraw_title: 'Withdraw your consent?',
+    consent_withdraw_body: 'Without consent we cannot keep processing your health data, so withdrawing deletes your journal, your plan and your results. If you have an account, it is deleted too. This cannot be undone.',
+    consent_withdraw_confirm: 'Yes, withdraw and delete',
+    consent_withdrawn: 'Consent withdrawn. Your data has been deleted.',
 
     // Plan screen
     plan_sub: 'Your two-phase FODMAP path',
@@ -457,8 +539,8 @@ const STRINGS = {
     plan_tolerated: 'Tolerated', plan_trigger: 'Trigger identified',
     plan_in_progress: 'In progress', plan_premium_tap: 'Premium — tap to unlock',
     plan_tap_start: 'Tap to start', plan_locked_until: 'Locked until ready',
-    plan_continue_reintro_title: '🌱 Continue your reintroduction',
-    plan_continue_reintro_body: 'You have completed your first food challenge. Premium unlocks the remaining five — the part that builds your full personal safe-food list.',
+    plan_continue_reintro_title: '🌱 Unlock your reintroduction',
+    plan_continue_reintro_body: 'Reintroduction is Premium: you test the six FODMAP groups one at a time, and the results become your personal safe-food list.',
     plan_disclaimer: 'This plan is general guidance, not medical advice. The low-FODMAP diet is best done with an IBS diagnosis and a FODMAP-trained dietitian. Stop and seek care if symptoms are severe.',
 
     // Active test card
@@ -469,7 +551,7 @@ const STRINGS = {
     test_day_logged_done: 'Day {day} logged. Test complete!',
     test_cancel: 'Cancel test',
     test_modal_title: 'Test {name}',
-    test_protocol_badge: '3-day Monash protocol',
+    test_protocol_badge: '3-day test protocol',
     test_protocol_body: 'Day 1: small portion — Day 2: medium — Day 3: large\nIf you react on any day, the test stops early. After 3 days, rest for {rest} days before the next category.',
     test_pick_food: 'Pick a test food',
     test_day_portions: 'Day 1: {s} — Day 2: {m} — Day 3: {l}',
@@ -492,7 +574,6 @@ const STRINGS = {
     toast_test_complete: 'Test complete',
     toast_day_logged: 'Day {n} logged',
     toast_product_logged: '{name} logged',
-    toast_ai_logged: 'AI scan logged',
     toast_welcome_premium: 'Welcome to Premium — your full journey is unlocked',
     toast_diagnosed: 'Thanks — that helps us tailor your plan',
     toast_period_started: 'Period started',
@@ -532,7 +613,7 @@ const STRINGS = {
     risk_low: 'Low', risk_moderate: 'Moderate', risk_high: 'High',
     list_fermented: 'FERMENTED', list_tolerated: 'tolerated', list_trigger: 'trigger',
     hist_high: 'HIGH', hist_mod: 'MOD', hist_liberator: 'LIBERATOR',
-    pill_day: 'Day {n}', detail_ferm_tag: 'FERMENTATION', app_tagline: 'Your gut, in good hands',
+    pill_day: 'Day {n}', detail_ferm_tag: 'FERMENTATION', app_tagline: 'Your gut, in good hands', welcome_badge: 'Free to start', welcome_title: 'Find your trigger foods.\nFeel like you again.', welcome_sub: 'The guided low-FODMAP plan for IBS, with Flora by your side.', welcome_feat1: 'A step-by-step plan, week by week', welcome_feat2: 'Discover exactly which foods upset you', welcome_feat3: 'Flora grows with your progress', welcome_create: 'Create free account', welcome_login: 'I already have an account', welcome_skip: 'Continue without an account',
 
     // Form labels (Flora evolution stages)
     form_seedling: 'Seedling', form_sprout: 'Sprout', form_growing: 'Growing',
@@ -581,15 +662,31 @@ const STRINGS = {
     account: 'Konto', account_sub: 'Melde dich an, um deine Reise geräteübergreifend zu sichern und zu synchronisieren.',
     account_signed_in: 'Angemeldet', account_manage: 'Konto verwalten',
     sign_in: 'Anmelden', sign_up: 'Konto erstellen', sign_out: 'Abmelden',
+    account_delete: 'Konto löschen', account_delete_title: 'Konto löschen?',
+    account_delete_body: 'Dein Konto und alles, was darin gesichert ist (Mahlzeiten, Symptome, dein Plan und deine Wiedereinführungs-Ergebnisse), wird dauerhaft gelöscht – ebenso die Daten auf diesem Handy. Das kann nicht rückgängig gemacht werden.',
+    account_delete_confirm: 'Ja, alles löschen', account_deleted: 'Dein Konto und deine Daten wurden gelöscht.',
+    account_delete_failed: 'Konto konnte nicht gelöscht werden. Prüfe deine Verbindung und versuche es erneut.',
     auth_title_login: 'Willkommen zurück', auth_title_signup: 'Konto erstellen', auth_title_reset: 'Passwort zurücksetzen',
+    auth_title_any: 'Dein GutBloom-Konto',
+    auth_sub_email_step: 'Gib deine E-Mail-Adresse ein. Wenn du schon ein Konto hast, fragen wir nach deinem Passwort — wenn nicht, kannst du eines anlegen.',
+    auth_password_new: 'Passwort festlegen',
+    auth_change_email: 'Ändern',
+    auth_sub_any: 'Gib deine E-Mail-Adresse und ein Passwort ein. Wenn du schon ein Konto hast, melden wir dich an — wenn nicht, legen wir eines an.',
+    auth_err_wrong_password: 'Für diese E-Mail gibt es schon ein Konto, aber das Passwort stimmt nicht. Versuch es noch einmal oder setze es unten zurück.',
+    auth_cta_account: 'Anmelden oder Konto anlegen',
     auth_sub_login: 'Melde dich an, um deine Darm-Reise geräteübergreifend zu synchronisieren.',
     auth_sub_signup: 'Deine Daten bleiben deine — ein Konto sichert und synchronisiert sie.',
     auth_sub_reset: 'Gib deine E-Mail ein und wir senden dir einen Link zum Zurücksetzen.',
+    auth_title_newpw: 'Neues Passwort festlegen',
+    auth_sub_newpw: 'Dein Link hat funktioniert. Wähle ein neues Passwort und du bist wieder dabei.',
+    auth_save_password: 'Passwort speichern',
+    auth_pw_updated: 'Passwort geändert. Du bist angemeldet.',
+    auth_err_link: 'Dieser Link hat nicht funktioniert. Vielleicht ist er abgelaufen — fordere einen neuen an.',
     auth_email: 'E-Mail', auth_email_ph: 'du@beispiel.de',
     auth_password: 'Passwort', auth_password_ph: 'Mindestens 6 Zeichen',
     auth_forgot: 'Passwort vergessen?',
     auth_to_signup: 'Neu hier? Konto erstellen', auth_to_login: 'Schon ein Konto? Anmelden',
-    auth_send_reset: 'Link senden', auth_back_to_login: 'Zurück zur Anmeldung',
+    auth_send_reset: 'Link senden', auth_back_to_login: 'Zurück zur Anmeldung', auth_confirmed_continue: 'Ich habe bestätigt, weiter',
     auth_err_empty: 'Bitte gib E-Mail und Passwort ein.',
     auth_err_email: 'Bitte gib eine gültige E-Mail-Adresse ein.',
     auth_err_password_short: 'Das Passwort muss mindestens 6 Zeichen haben.',
@@ -601,12 +698,10 @@ const STRINGS = {
     auth_err_mismatch: 'Die Passwörter stimmen nicht überein.',
     auth_confirm_password: 'Passwort bestätigen', auth_confirm_password_ph: 'Passwort erneut eingeben',
     auth_show_password: 'Passwort anzeigen', auth_hide_password: 'Passwort verbergen',
-    auth_sent_title: 'Prüfe deine E-Mails', auth_sent_body: 'Wir haben einen Bestätigungslink an {email} gesendet. Öffne ihn, um dein Konto zu aktivieren, und melde dich dann an.',
+    auth_sent_title: 'Prüfe deine E-Mails', auth_sent_body: 'Wir haben einen Bestätigungslink an {email} gesendet. Öffne ihn, um dein Konto zu aktivieren, und komm dann hierher zurück.',
     auth_reset_sent_body: 'Falls {email} ein Konto hat, ist ein Link zum Zurücksetzen unterwegs. Öffne ihn, um ein neues Passwort zu wählen.',
     account_nudge_title: 'Sichere deinen Fortschritt', account_nudge_sub: 'Erstelle ein kostenloses Konto, um dein Tagebuch und deine Kolonie zu sichern.', account_nudge_cta: 'Kostenloses Konto erstellen', account_nudge_row_sub: 'Tagebuch & Kolonie sichern',
     levelup_save_cta: 'Kolonie sichern — kostenloses Konto erstellen',
-    sync_now: 'Jetzt synchronisieren', sync_syncing: 'Synchronisiere…', sync_last: 'Zuletzt synchronisiert {time}', sync_never: 'Noch nicht synchronisiert', sync_failed: 'Synchronisierung fehlgeschlagen — erneuter Versuch folgt.',
-    account_sync_sub: 'Deine Einträge und eigenen Lebensmittel werden automatisch gesichert und synchronisiert.',
     auth_check_email: 'Fast geschafft! Prüfe deine E-Mails, um dein Konto zu bestätigen, und melde dich dann an.',
     auth_reset_sent: 'Falls diese E-Mail registriert ist, ist ein Link unterwegs.',
     auth_signed_out: 'Abgemeldet.', auth_welcome_toast: 'Angemeldet. Willkommen zurück! 🌱',
@@ -618,6 +713,7 @@ const STRINGS = {
     tab_home: 'Heute', tab_foods: 'Lebensmittel', tab_plan: 'Mein Plan', tab_guide: 'GutGuide',
     onb_name_q: 'Wie heißt du?', onb_name_sub: 'Dein Vorname genügt.', onb_name_ph: 'Dein Name',
     onb_safety_q: 'Bevor wir beginnen', onb_safety_sub: 'Ein kurzer Gesundheits-Check — das ist wichtig.',
+    onb_welcome_toast: 'Willkommen, {name} 🌱', onb_welcome_toast_noname: 'Willkommen 🌱',
     onb_start: 'GutBloom starten',
     home_greeting: 'Hallo',
     home_patterns: 'Meine Muster', home_todays_meals: 'Mahlzeiten heute',
@@ -651,10 +747,10 @@ const STRINGS = {
     detail_hist_lib: 'Histaminliberator — enthält kein Histamin, kann aber dazu führen, dass dein Körper es freisetzt.',
     detail_profile_note: 'Basierend auf deinem Profil. In den Einstellungen anpassen.',
     detail_portion_safe: 'In jeder Menge sicher',
-    detail_portion_low_then: 'Low bis {g}g, dann moderat',
-    detail_portion_low: 'Bis {g}g — Low FODMAP',
-    detail_portion_mod: '{lo}–{hi}g — Moderat',
-    detail_portion_high_label: 'Über {g}g — Hoch',
+    detail_portion_low_then: 'Low bis ca. {g} g, dann moderat',
+    detail_portion_low: 'Bis ca. {g} g — Low FODMAP',
+    detail_portion_mod: 'Ca. {lo}–{hi} g — Moderat',
+    detail_portion_high_label: 'Mehr als ca. {g} g — Hoch',
     detail_portion_high_note: 'High FODMAP in jeder Menge. Während der Elimination meiden.',
     detail_ferm_good: 'GUT ZU WISSEN', detail_ferm_caution: 'VORSICHT', detail_ferm_mixed: 'GEMISCHTES BILD',
     detail_trigger_note: 'Ein allgemeiner Richtwert für Menschen mit IBS. Deine eigene Verträglichkeit ist entscheidend — die Wiedereinführungsphase zeigt dir, was für dich gilt.',
@@ -678,14 +774,15 @@ const STRINGS = {
     guide_count: '{n} Fragen', guide_no_results: 'Keine Fragen passen zur Suche. Versuch ein anderes Wort oder Thema.',
     guide_flora_title: 'Neugierig auf FODMAP?',
     guide_flora_sub: 'Flora hat ehrliche, verständliche Antworten auf die häufigsten Fragen.',
-    scan_limit_title: 'Monats-Scans aufgebraucht',
-    scan_limit_body: 'Du hast alle {n} KI-Scans dieses Monats verbraucht. Dein Kontingent wird Anfang nächsten Monats zurückgesetzt. Du kannst Mahlzeiten weiterhin per Suche oder Barcode erfassen — beide unbegrenzt.',
     paywall_includes: 'Das ist in Premium enthalten',
     pattern_watch: 'Beobachten', pattern_noticed: 'Bemerkt', pattern_good: 'Gutes Zeichen',
     patterns_empty: 'Erfasse weiter Mahlzeiten und dein Befinden. Muster zeigen sich meist nach etwa einer Woche.',
     export_share: 'Zusammenfassung teilen',
     export_share_again: 'Erneut teilen',
     export_modal_title: 'Arzt-Zusammenfassung',
+    export_pdf: 'PDF erstellen und teilen',
+    export_share_text: 'Stattdessen als Text teilen',
+    export_pdf_failed: 'Das PDF konnte nicht erstellt werden. Du kannst stattdessen die Textversion teilen.',
     export_appt_title: 'Eine Zusammenfassung für deinen Termin',
     export_appt_body: 'Dies kompiliert deine erfassten Daten, Wiedereinführungsergebnisse und beobachteten Muster in eine Zusammenfassung, die du an deinen Arzt oder Ernährungsberater senden kannst. Tippe auf Teilen, um sie per E-Mail, Messenger oder als Notiz zu speichern.',
     export_preview_label: 'Vorschau',
@@ -756,7 +853,7 @@ const STRINGS = {
     home_diagnosed: 'Ich war beim Arzt und habe eine Diagnose',
     home_how_it_works: 'SO FUNKTIONIERT ES',
     home_how_intro: 'RDS-Beschwerden werden oft durch bestimmte Lebensmittel ausgelöst – doch die Auslöser sind bei jedem anders. GutBloom führt dich durch eine bewährte Methode in zwei Phasen, um deine zu finden.',
-    home_step1_title: 'Mahlzeiten & Befinden erfassen', home_step1_sub: 'Schnellsuche, Barcode oder KI-Scan',
+    home_step1_title: 'Mahlzeiten & Befinden erfassen', home_step1_sub: 'Schnellsuche oder Barcode',
     home_step2_title: 'Eliminationsphase', home_step2_sub: '4–6 Wochen lang isst du einfache, magenfreundliche Lebensmittel, die selten Probleme machen. Das beruhigt deinen Darm und schafft eine klare, beschwerdefreie Ausgangsbasis.',
     home_step3_title: 'Wiedereinführungsphase', home_step3_sub: 'Du fügst Lebensmittel einzeln wieder hinzu und beobachtest, wie dein Körper reagiert – so erkennst du, welche wirklich deine Auslöser sind und welche sicher.',
     home_step4_title: 'Entspannt essen', home_step4_sub: 'Erstelle deine persönliche Liste sicherer Lebensmittel und bekannter Auslöser, damit du Mahlzeiten mit weniger Beschwerden genießen kannst.',
@@ -879,26 +976,38 @@ const STRINGS = {
     paywall_headline_default: 'Dein GutBloom-Weg in vollem Umfang',
     paywall_sub_default: 'Premium gibt dir alles, was du für den vollständigen Weg von Elimination bis Wiedereinführung brauchst.',
     paywall_headline_reintro: 'Vollständige Wiedereinführung freischalten',
-    paywall_sub_reintro: 'Du hast deine erste Lebensmittelprüfung abgeschlossen. Premium schaltet die verbleibenden fünf FODMAP-Gruppen frei — der Teil, der dir deine persönliche Liste sicherer Lebensmittel gibt.',
-    paywall_headline_recipes: 'Alle 50+ Rezepte freischalten',
+    paywall_sub_reintro: 'Die Wiedereinführung ist die zweite Hälfte der Methode: Du testest eine FODMAP-Gruppe nach der anderen und erfährst, worauf du wirklich reagierst. Premium schaltet alle sechs frei — und die persönliche Liste verträglicher Lebensmittel, die dabei entsteht.',
+    paywall_headline_recipes: 'Alle 50 Rezepte freischalten',
     paywall_sub_recipes: 'Du hast die kostenlosen Rezepte erkundet. Premium öffnet die komplette Bibliothek eliminationssicherer Mahlzeiten aus aller Welt.',
     paywall_headline_history: 'Deine vollständige Musterhistorie ansehen',
     paywall_sub_history: 'Kostenlos siehst du diese Woche. Premium speichert deine vollständige Geschichte, damit du Muster über Monate hinweg beobachten kannst.',
     paywall_headline_export: 'Deine Daten für deinen Arzt exportieren',
     paywall_sub_export: 'Erstelle ein übersichtliches PDF deiner Symptome, Auslöser und Fortschritte zum Teilen mit deinem Arzt oder Ernährungsberater.',
-    paywall_headline_scan: 'KI-Mahlzeiterkennung ist eine Premium-Funktion',
-    paywall_sub_scan: 'Fotografiere eine Mahlzeit für eine schnelle FODMAP-Einschätzung. Premium enthält 30 Scans pro Monat. Lebensmittelsuche und Barcode-Scan bleiben kostenlos.',
+    paywall_headline_elimdone: 'Vier Wochen geschafft. Das war der schwerste Teil.',
+    paywall_sub_elimdone: 'Dein Darm hatte seinen Reset. Die Wiedereinführung macht daraus deine persönliche Liste verträglicher Lebensmittel — eine FODMAP-Gruppe nach der anderen, mit Flora, die die Ergebnisse liest.',
+    paywall_headline_pattern: 'Du hast dein erstes Muster gefunden.',
+    paywall_sub_pattern: 'Genau dafür war das Erfassen da. Premium behält deine vollständige Historie, damit sich Muster über Monate zeigen und nicht nur über diese Woche.',
+    paywall_headline_level: 'Deine Kolonie gedeiht.',
+    paywall_sub_level: 'Du bist lange genug dabei, um sie wachsen zu sehen. Premium öffnet die Wiedereinführung, alle 50 Rezepte und die Zusammenfassung für die Arztpraxis.',
     paywall_feat_reintro: 'Vollständige Wiedereinführung', paywall_feat_reintro_sub: 'Alle 6 FODMAP-Gruppen testen, nicht nur die erste',
-    paywall_feat_recipes: 'Alle 50+ Rezepte', paywall_feat_recipes_sub: 'Jede eliminationssichere Mahlzeit aus aller Welt',
+    paywall_feat_recipes: 'Alle 50 Rezepte', paywall_feat_recipes_sub: 'Jede eliminationssichere Mahlzeit aus aller Welt',
     paywall_feat_scan: 'Deine persönliche FODMAP-Karte', paywall_feat_scan_sub: 'Sieh genau, welche Lebensmittel und Mengen dir gut tun',
     paywall_feat_history: 'Vollständige Musterhistorie', paywall_feat_history_sub: 'Trends über Monate verfolgen, nicht nur diese Woche',
     paywall_feat_export: 'Arzt-tauglicher Export', paywall_feat_export_sub: 'Ein übersichtliches PDF deiner Daten für Termine',
     paywall_free_note: 'Lebensmittelsuche, Barcode-Scan, Erfassen, GutGuide und die vollständige Eliminationsphase bleiben kostenlos — für immer. Premium schaltet die Wiedereinführung und alles, was danach kommt, frei.',
     paywall_best_badge: 'IDEAL FÜR DEN WEG',
-    paywall_trial_note: '{price}. Jederzeit kündbar. Keine Werbung, nie.',
     paywall_trial_btn: 'Premium holen',
-    paywall_annual_price: '69 €/Jahr · ca. 5,75 €/Monat',
-    paywall_monthly_price: '8,99 €/Monat',
+    paywall_per_month: 'ca. {price}/Monat',
+    paywall_renew_note: 'Verlängert sich automatisch, bis du kündigst. Jederzeit in deinem {store}-Konto verwalten oder kündigen.',
+    paywall_restore: 'Kauf wiederherstellen',
+    paywall_restore_none: 'Für dieses Store-Konto wurde kein aktives Abo gefunden.',
+    paywall_restore_failed: 'Der Store war nicht erreichbar. Bitte versuche es noch einmal.',
+    paywall_purchase_failed: 'Der Kauf konnte nicht abgeschlossen werden — es wurde nichts berechnet.',
+    paywall_store_unavailable: 'Der Store ist gerade nicht erreichbar, daher kann Premium noch nicht gekauft werden. Bitte versuche es später.',
+    paywall_store_dev: 'Käufe funktionieren nur in einer installierten Version der App, nicht in Expo Go.',
+    paywall_loading_prices: 'Preise werden geladen',
+    settings_manage_sub: 'Abo verwalten',
+    settings_restore: 'Kauf wiederherstellen',
     annual: 'Jährlich', monthly: 'Monatlich',
     settings_title: 'Einstellungen',
     settings_premium_active_sub: 'Dein vollständiger Weg ist freigeschaltet. Danke für deine Unterstützung.',
@@ -924,6 +1033,25 @@ const STRINGS = {
     settings_disclaimer_title: 'Gesundheitshinweis',
     settings_disclaimer_body: 'GutBloom ist ein Wellness- und Tracking-Tool — kein Medizinprodukt und kein Ersatz für professionellen medizinischen Rat, Diagnose oder Behandlung. Es diagnostiziert keine Erkrankungen und ersetzt nicht deinen Arzt. Bei Fragen zu medizinischen Beschwerden wende dich immer an einen Arzt. Ignoriere oder verzögere nie professionellen Rat aufgrund von Inhalten in dieser App. Der Low-FODMAP-Weg gelingt am besten mit einer IBS-Diagnose und der Unterstützung eines FODMAP-geschulten Ernährungsberaters. Bei schweren oder beängstigenden Symptomen kontaktiere bitte einen Arzt.',
     settings_terms: 'Nutzungsbedingungen', settings_privacy: 'Datenschutzerklärung',
+    consent_title: 'Deine Gesundheitsdaten bleiben deine',
+    crash_title: 'Etwas ist schiefgelaufen',
+    crash_body: 'GutBloom hatte auf diesem Bildschirm ein unerwartetes Problem. Dein Tagebuch ist sicher — es ist nichts verloren. Versuch es noch einmal; wenn es weiter passiert, hilft meist ein Neustart der App.',
+    crash_retry: 'Noch einmal versuchen',
+    consent_sub: 'GutBloom funktioniert nur, wenn es erfasst, wie du dich fühlst und was du isst. Das sind Gesundheitsdaten — dafür brauchen wir deine ausdrückliche Zustimmung, bevor wir eine einzige Frage stellen.',
+    consent_point_what: 'Was erfasst wird: deine Symptome und ihre Stärke, deine Mahlzeiten, Schlaf, Stress und Wasser — und dein Zyklus, wenn du ihn verfolgst.',
+    consent_point_local: 'Es bleibt auf diesem Handy. Nichts wird irgendwohin gesendet, solange du kein Konto anlegst — und dann nur, um es zu sichern und auf deine eigenen Geräte zu synchronisieren.',
+    consent_point_never: 'Nie verkauft, nie für Werbung genutzt, nie an Versicherungen oder Arbeitgeber weitergegeben. In dieser App gibt es kein Tracking.',
+    consent_point_undo: 'Du kannst das jederzeit in den Einstellungen widerrufen; dabei werden die betroffenen Daten gelöscht.',
+    consent_read_policy: 'Vollständige Datenschutzerklärung lesen',
+    consent_checkbox: 'Ich stimme zu, dass GutBloom meine Gesundheitsdaten erfassen und verarbeiten darf, um das Programm durchzuführen.',
+    consent_footnote: 'Erforderlich, weil Gesundheitsdaten nach der DSGVO besonders geschützt sind (Art. 9).',
+    consent_settings_title: 'Einwilligung zu Gesundheitsdaten',
+    consent_settings_given: 'Zugestimmt am {date}.',
+    consent_withdraw: 'Einwilligung widerrufen',
+    consent_withdraw_title: 'Einwilligung widerrufen?',
+    consent_withdraw_body: 'Ohne Einwilligung dürfen wir deine Gesundheitsdaten nicht weiter verarbeiten. Ein Widerruf löscht daher dein Tagebuch, deinen Plan und deine Ergebnisse. Wenn du ein Konto hast, wird es ebenfalls gelöscht. Das lässt sich nicht rückgängig machen.',
+    consent_withdraw_confirm: 'Ja, widerrufen und löschen',
+    consent_withdrawn: 'Einwilligung widerrufen. Deine Daten wurden gelöscht.',
     plan_sub: 'Dein FODMAP-Weg in zwei Phasen',
     plan_period_pause: 'Pause in Betracht ziehen',
     plan_period_pause_sub: 'Die Periode kann Symptome um 30–40 % verstärken.',
@@ -941,8 +1069,8 @@ const STRINGS = {
     plan_tolerated: 'Vertragen', plan_trigger: 'Auslöser identifiziert',
     plan_in_progress: 'In Bearbeitung', plan_premium_tap: 'Premium — tippen zum Freischalten',
     plan_tap_start: 'Tippen zum Starten', plan_locked_until: 'Gesperrt bis bereit',
-    plan_continue_reintro_title: '🌱 Wiedereinführung fortsetzen',
-    plan_continue_reintro_body: 'Du hast deine erste Lebensmittelprüfung abgeschlossen. Premium schaltet die verbleibenden fünf frei — der Teil, der deine persönliche Liste sicherer Lebensmittel aufbaut.',
+    plan_continue_reintro_title: '🌱 Wiedereinführung freischalten',
+    plan_continue_reintro_body: 'Die Wiedereinführung ist Premium: Du testest die sechs FODMAP-Gruppen einzeln, und die Ergebnisse werden deine persönliche Liste verträglicher Lebensmittel.',
     plan_disclaimer: 'Dieser Plan ist eine allgemeine Orientierung, keine medizinische Beratung. Die Low-FODMAP-Diät gelingt am besten mit einer IBS-Diagnose und einem FODMAP-geschulten Ernährungsberater. Brich ab und suche Hilfe, wenn die Symptome schwer sind.',
     test_active_badge: 'AKTIVER TEST – TAG {day} VON 3',
     test_portion: 'Heutige Portion: {portion}',
@@ -951,7 +1079,7 @@ const STRINGS = {
     test_day_logged_done: 'Tag {day} erfasst. Test abgeschlossen!',
     test_cancel: 'Test abbrechen',
     test_modal_title: '{name} testen',
-    test_protocol_badge: '3-tägiges Monash-Protokoll',
+    test_protocol_badge: '3-tägiges Testprotokoll',
     test_protocol_body: 'Tag 1: kleine Portion — Tag 2: mittel — Tag 3: groß\nWenn du an einem Tag reagierst, endet der Test früh. Nach 3 Tagen {rest} Tage Pause vor der nächsten Kategorie.',
     test_pick_food: 'Testlebensmittel auswählen',
     test_day_portions: 'Tag 1: {s} — Tag 2: {m} — Tag 3: {l}',
@@ -972,7 +1100,6 @@ const STRINGS = {
     toast_test_complete: 'Test abgeschlossen',
     toast_day_logged: 'Tag {n} erfasst',
     toast_product_logged: '{name} erfasst',
-    toast_ai_logged: 'KI-Scan erfasst',
     toast_welcome_premium: 'Willkommen bei Premium — dein vollständiger Weg ist freigeschaltet',
     toast_diagnosed: 'Danke — das hilft uns, deinen Plan anzupassen',
     toast_period_started: 'Periode gestartet',
@@ -1006,7 +1133,7 @@ const STRINGS = {
     risk_low: 'Niedrig', risk_moderate: 'Mittel', risk_high: 'Hoch',
     list_fermented: 'FERMENTIERT', list_tolerated: 'vertragen', list_trigger: 'Auslöser',
     hist_high: 'HOCH', hist_mod: 'MITTEL', hist_liberator: 'FREISETZER',
-    pill_day: 'Tag {n}', detail_ferm_tag: 'FERMENTATION', app_tagline: 'Dein Darm in guten Händen',
+    pill_day: 'Tag {n}', detail_ferm_tag: 'FERMENTATION', app_tagline: 'Dein Darm in guten Händen', welcome_badge: 'Kostenlos starten', welcome_title: 'Finde deine Trigger-Lebensmittel.\nFühl dich wieder wie du.', welcome_sub: 'Der geführte Low-FODMAP-Plan bei Reizdarm, mit Flora an deiner Seite.', welcome_feat1: 'Ein Plan Schritt für Schritt, Woche für Woche', welcome_feat2: 'Finde heraus, welche Lebensmittel dir schaden', welcome_feat3: 'Flora wächst mit deinen Fortschritten', welcome_create: 'Kostenloses Konto erstellen', welcome_login: 'Ich habe schon ein Konto', welcome_skip: 'Ohne Konto fortfahren',
     form_seedling: 'Keimling', form_sprout: 'Spross', form_growing: 'Wachsend',
     form_blooming: 'Blühend', form_thriving: 'Aufblühend',
 
@@ -1053,15 +1180,31 @@ const STRINGS = {
     account: 'Cuenta', account_sub: 'Inicia sesión para respaldar y sincronizar tu progreso entre dispositivos.',
     account_signed_in: 'Sesión iniciada', account_manage: 'Gestionar cuenta',
     sign_in: 'Iniciar sesión', sign_up: 'Crear cuenta', sign_out: 'Cerrar sesión',
+    account_delete: 'Eliminar cuenta', account_delete_title: '¿Eliminar tu cuenta?',
+    account_delete_body: 'Se eliminará para siempre tu cuenta y todo lo guardado en ella (comidas, síntomas, tu plan y los resultados de la reintroducción), y también los datos de este teléfono. No se puede deshacer.',
+    account_delete_confirm: 'Sí, eliminar todo', account_deleted: 'Tu cuenta y tus datos se han eliminado.',
+    account_delete_failed: 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.',
     auth_title_login: 'Bienvenido de nuevo', auth_title_signup: 'Crea tu cuenta', auth_title_reset: 'Restablecer contraseña',
+    auth_title_any: 'Tu cuenta de GutBloom',
+    auth_sub_email_step: 'Introduce tu correo. Si ya tienes una cuenta te pediremos la contraseña; si no, puedes crear una.',
+    auth_password_new: 'Elige una contraseña',
+    auth_change_email: 'Cambiar',
+    auth_sub_any: 'Introduce tu correo y una contraseña. Si ya tienes una cuenta, te conectamos; si no, la creamos.',
+    auth_err_wrong_password: 'Este correo ya tiene una cuenta, pero esa contraseña no es correcta. Vuelve a intentarlo o restablécela abajo.',
+    auth_cta_account: 'Iniciar sesión o crear una cuenta',
     auth_sub_login: 'Inicia sesión para sincronizar tu progreso entre dispositivos.',
     auth_sub_signup: 'Tus datos son tuyos: una cuenta los respalda y los mantiene sincronizados.',
     auth_sub_reset: 'Introduce tu correo y te enviaremos un enlace para restablecerla.',
+    auth_title_newpw: 'Elige una nueva contraseña',
+    auth_sub_newpw: 'Tu enlace ha funcionado. Elige una contraseña nueva y vuelves a entrar.',
+    auth_save_password: 'Guardar contraseña',
+    auth_pw_updated: 'Contraseña cambiada. Has iniciado sesión.',
+    auth_err_link: 'Ese enlace no ha funcionado. Puede haber caducado: pide uno nuevo.',
     auth_email: 'Correo', auth_email_ph: 'tu@ejemplo.com',
     auth_password: 'Contraseña', auth_password_ph: 'Al menos 6 caracteres',
     auth_forgot: '¿Olvidaste tu contraseña?',
     auth_to_signup: '¿Nuevo aquí? Crea una cuenta', auth_to_login: '¿Ya tienes cuenta? Inicia sesión',
-    auth_send_reset: 'Enviar enlace', auth_back_to_login: 'Volver a iniciar sesión',
+    auth_send_reset: 'Enviar enlace', auth_back_to_login: 'Volver a iniciar sesión', auth_confirmed_continue: 'Ya lo confirmé, continuar',
     auth_err_empty: 'Introduce tu correo y contraseña.',
     auth_err_email: 'Introduce una dirección de correo válida.',
     auth_err_password_short: 'La contraseña debe tener al menos 6 caracteres.',
@@ -1073,12 +1216,10 @@ const STRINGS = {
     auth_err_mismatch: 'Las contraseñas no coinciden.',
     auth_confirm_password: 'Confirmar contraseña', auth_confirm_password_ph: 'Vuelve a escribir tu contraseña',
     auth_show_password: 'Mostrar contraseña', auth_hide_password: 'Ocultar contraseña',
-    auth_sent_title: 'Revisa tu correo', auth_sent_body: 'Enviamos un enlace de confirmación a {email}. Ábrelo para activar tu cuenta y luego inicia sesión.',
+    auth_sent_title: 'Revisa tu correo', auth_sent_body: 'Enviamos un enlace de confirmación a {email}. Ábrelo para activar tu cuenta y luego vuelve aquí.',
     auth_reset_sent_body: 'Si {email} tiene una cuenta, el enlace para restablecer la contraseña ya va en camino. Ábrelo para elegir una nueva contraseña.',
     account_nudge_title: 'Guarda tu progreso', account_nudge_sub: 'Crea una cuenta gratis para respaldar tu diario y tu colonia.', account_nudge_cta: 'Crear cuenta gratis', account_nudge_row_sub: 'Respalda tu diario y colonia',
     levelup_save_cta: 'Guarda tu colonia: crea una cuenta gratis',
-    sync_now: 'Sincronizar ahora', sync_syncing: 'Sincronizando…', sync_last: 'Última sincronización {time}', sync_never: 'Sin sincronizar todavía', sync_failed: 'Error de sincronización — se reintentará.',
-    account_sync_sub: 'Tus registros y alimentos personalizados se guardan y sincronizan automáticamente.',
     auth_check_email: '¡Casi listo! Revisa tu correo para confirmar tu cuenta y luego inicia sesión.',
     auth_reset_sent: 'Si ese correo está registrado, el enlace ya va en camino.',
     auth_signed_out: 'Sesión cerrada.', auth_welcome_toast: 'Sesión iniciada. ¡Bienvenido de nuevo! 🌱',
@@ -1090,6 +1231,7 @@ const STRINGS = {
     tab_home: 'Hoy', tab_foods: 'Alimentos', tab_plan: 'Mi plan', tab_guide: 'GutGuide',
     onb_name_q: '¿Cómo te llamas?', onb_name_sub: 'Con tu nombre basta.', onb_name_ph: 'Tu nombre',
     onb_safety_q: 'Antes de empezar', onb_safety_sub: 'Una breve comprobación de salud — esto importa.',
+    onb_welcome_toast: '¡Te damos la bienvenida, {name}! 🌱', onb_welcome_toast_noname: '¡Te damos la bienvenida! 🌱',
     onb_start: 'Empezar GutBloom',
     home_greeting: 'Hola',
     home_patterns: 'Mis patrones', home_todays_meals: 'Comidas de hoy',
@@ -1123,10 +1265,10 @@ const STRINGS = {
     detail_hist_lib: 'Liberador de histamina — no contiene histamina pero puede hacer que tu cuerpo la libere.',
     detail_profile_note: 'Según tu perfil. Ajusta en Configuración.',
     detail_portion_safe: 'Seguro en cualquier cantidad',
-    detail_portion_low_then: 'Bajo hasta {g}g, luego moderado',
-    detail_portion_low: 'Hasta {g}g — Bajo en FODMAP',
-    detail_portion_mod: '{lo}–{hi}g — Moderado',
-    detail_portion_high_label: 'Más de {g}g — Alto',
+    detail_portion_low_then: 'Bajo hasta unos {g} g, luego moderado',
+    detail_portion_low: 'Hasta unos {g} g — Bajo en FODMAP',
+    detail_portion_mod: 'Unos {lo}–{hi} g — Moderado',
+    detail_portion_high_label: 'Más de unos {g} g — Alto',
     detail_portion_high_note: 'Alto en FODMAP en cualquier cantidad. Evitar durante la eliminación.',
     detail_ferm_good: 'BUENO SABERLO', detail_ferm_caution: 'ATENCIÓN', detail_ferm_mixed: 'PANORAMA MIXTO',
     detail_trigger_note: 'Una guía general para personas con SII. Lo que importa es tu propia tolerancia — la fase de reintroducción es cómo lo descubres.',
@@ -1150,14 +1292,15 @@ const STRINGS = {
     guide_count: '{n} preguntas', guide_no_results: 'Ninguna pregunta coincide con la búsqueda. Prueba otra palabra o tema.',
     guide_flora_title: '¿Curiosidad sobre FODMAP?',
     guide_flora_sub: 'Flora tiene respuestas honestas y claras a las preguntas más frecuentes.',
-    scan_limit_title: 'Scans mensuales agotados',
-    scan_limit_body: 'Has usado todos los {n} scans de IA de este mes. Tu cuota se renueva al inicio del mes siguiente. Mientras tanto, puedes seguir registrando comidas por búsqueda o código de barras — ambas sin límite.',
     paywall_includes: 'Qué incluye Premium',
     pattern_watch: 'A vigilar', pattern_noticed: 'Observado', pattern_good: 'Buena señal',
     patterns_empty: 'Sigue registrando comidas y cómo te sientes. Los patrones suelen aparecer tras una semana de datos.',
     export_share: 'Compartir resumen',
     export_share_again: 'Compartir de nuevo',
     export_modal_title: 'Resumen para el médico',
+    export_pdf: 'Crear PDF y compartir',
+    export_share_text: 'Compartir como texto en su lugar',
+    export_pdf_failed: 'No se pudo crear el PDF. Puedes compartir la versión en texto.',
     export_appt_title: 'Un resumen para tu cita',
     export_appt_body: 'Esto compila tus datos registrados, los resultados de reintroducción y los patrones observados en un resumen que puedes enviar a tu médico o dietista. Toca Compartir para enviarlo por correo, mensajería o guardarlo como nota.',
     export_preview_label: 'Vista previa',
@@ -1228,7 +1371,7 @@ const STRINGS = {
     home_diagnosed: 'He ido al médico y tengo diagnóstico',
     home_how_it_works: 'CÓMO FUNCIONA',
     home_how_intro: 'Los síntomas del SII suelen desencadenarse por ciertos alimentos, pero los desencadenantes son distintos en cada persona. GutBloom te guía con un método probado en dos fases para encontrar los tuyos.',
-    home_step1_title: 'Registra comidas y cómo te sientes', home_step1_sub: 'Búsqueda rápida, código de barras o escáner de IA',
+    home_step1_title: 'Registra comidas y cómo te sientes', home_step1_sub: 'Búsqueda rápida o código de barras',
     home_step2_title: 'Fase de eliminación', home_step2_sub: 'Durante 4–6 semanas comes alimentos sencillos y suaves para el intestino que rara vez causan molestias. Esto calma tu intestino y crea una base clara y sin síntomas.',
     home_step3_title: 'Fase de reintroducción', home_step3_sub: 'Vuelves a añadir alimentos de uno en uno y observas cómo reacciona tu cuerpo: así identificas cuáles son realmente tus desencadenantes y cuáles son seguros.',
     home_step4_title: 'Come con confianza', home_step4_sub: 'Crea tu lista personal de alimentos seguros y desencadenantes conocidos para disfrutar de las comidas con menos brotes.',
@@ -1351,26 +1494,38 @@ const STRINGS = {
     paywall_headline_default: 'Desbloquea el recorrido completo de GutBloom',
     paywall_sub_default: 'Premium te da todo lo que necesitas para el recorrido completo de eliminación a reintroducción.',
     paywall_headline_reintro: 'Desbloquea tu reintroducción completa',
-    paywall_sub_reintro: 'Completaste tu primer desafío alimentario. Premium desbloquea los cinco grupos FODMAP restantes — la parte que te da tu lista personal de alimentos seguros.',
-    paywall_headline_recipes: 'Desbloquea más de 50 recetas',
+    paywall_sub_reintro: 'La reintroducción es la segunda mitad del método: pruebas un grupo FODMAP cada vez para saber a cuáles reaccionas de verdad. Premium desbloquea los seis y la lista personal de alimentos seguros que generan.',
+    paywall_headline_recipes: 'Desbloquea las 50 recetas',
     paywall_sub_recipes: 'Ya exploraste las recetas gratuitas. Premium abre la biblioteca completa de comidas seguras para la eliminación de todas las cocinas.',
     paywall_headline_history: 'Ve tu historial completo de patrones',
     paywall_sub_history: 'La versión gratuita muestra esta semana. Premium guarda tu historial completo para que veas patrones acumulados durante meses.',
     paywall_headline_export: 'Exporta tus datos para tu médico',
     paywall_sub_export: 'Genera un PDF limpio de tus síntomas, desencadenantes y progreso para compartir con tu médico o dietista.',
-    paywall_headline_scan: 'El escáner de comidas por IA es una función Premium',
-    paywall_sub_scan: 'Fotografía una comida para una estimación rápida de FODMAP. Premium incluye 30 escaneos al mes. La búsqueda de alimentos y el escáner de código de barras siguen siendo gratuitos.',
+    paywall_headline_elimdone: 'Cuatro semanas. Esa era la parte difícil.',
+    paywall_sub_elimdone: 'Tu intestino ya ha tenido su reinicio. La reintroducción convierte eso en tu propia lista de alimentos seguros, un grupo FODMAP a la vez, con Flora interpretando los resultados.',
+    paywall_headline_pattern: 'Acabas de encontrar tu primer patrón.',
+    paywall_sub_pattern: 'Para esto servía el registro. Premium conserva tu historial completo, así los patrones se forman a lo largo de meses y no solo de esta semana.',
+    paywall_headline_level: 'Tu colonia está floreciendo.',
+    paywall_sub_level: 'Has seguido el tiempo suficiente para verla crecer. Premium abre la reintroducción, las 50 recetas y el resumen para tu médico.',
     paywall_feat_reintro: 'Reintroducción completa', paywall_feat_reintro_sub: 'Prueba los 6 grupos FODMAP, no solo el primero',
-    paywall_feat_recipes: 'Más de 50 recetas', paywall_feat_recipes_sub: 'Todas las comidas seguras, todas las cocinas',
+    paywall_feat_recipes: 'Las 50 recetas', paywall_feat_recipes_sub: 'Todas las comidas seguras, todas las cocinas',
     paywall_feat_scan: 'Tu mapa FODMAP personal', paywall_feat_scan_sub: 'Descubre exactamente qué alimentos y porciones te sientan bien',
     paywall_feat_history: 'Historial completo de patrones', paywall_feat_history_sub: 'Ve tendencias durante meses, no solo esta semana',
     paywall_feat_export: 'Exportación para el médico', paywall_feat_export_sub: 'Un PDF limpio de tus datos para las consultas',
     paywall_free_note: 'La búsqueda de alimentos, el escáner de código de barras, el registro, GutGuide y la fase de eliminación completa siguen siendo gratuitos, siempre. Premium desbloquea la reintroducción y todo lo que viene después.',
     paywall_best_badge: 'IDEAL PARA EL RECORRIDO',
-    paywall_trial_note: '{price}. Cancela cuando quieras. Sin anuncios, nunca.',
     paywall_trial_btn: 'Obtener Premium',
-    paywall_annual_price: '69 €/año · unos 5,75 €/mes',
-    paywall_monthly_price: '8,99 €/mes',
+    paywall_per_month: 'unos {price}/mes',
+    paywall_renew_note: 'Se renueva automáticamente hasta que lo canceles. Gestiónalo o cancélalo cuando quieras en tu cuenta de {store}.',
+    paywall_restore: 'Restaurar compra',
+    paywall_restore_none: 'No se encontró ninguna suscripción activa en esta cuenta de la tienda.',
+    paywall_restore_failed: 'No se pudo conectar con la tienda. Inténtalo de nuevo.',
+    paywall_purchase_failed: 'No se pudo completar la compra: no se ha cobrado nada.',
+    paywall_store_unavailable: 'Ahora mismo no se puede conectar con la tienda, así que Premium todavía no se puede comprar. Inténtalo más tarde.',
+    paywall_store_dev: 'Las compras solo funcionan en una versión instalada de la app, no en Expo Go.',
+    paywall_loading_prices: 'Cargando precios',
+    settings_manage_sub: 'Gestionar suscripción',
+    settings_restore: 'Restaurar compra',
     annual: 'Anual', monthly: 'Mensual',
     settings_title: 'Ajustes',
     settings_premium_active_sub: 'Tu recorrido completo está desbloqueado. Gracias por tu apoyo.',
@@ -1396,6 +1551,25 @@ const STRINGS = {
     settings_disclaimer_title: 'Aviso de salud',
     settings_disclaimer_body: 'GutBloom es una herramienta de bienestar y seguimiento, no un dispositivo médico ni un sustituto del asesoramiento, diagnóstico o tratamiento médico profesional. No diagnostica afecciones ni reemplaza a tu médico. Ante cualquier duda médica, consulta siempre a un profesional de la salud. La dieta baja en FODMAP funciona mejor con un diagnóstico de SII y el apoyo de un dietista formado en FODMAP. Si tienes síntomas graves o alarmantes, contacta a un profesional médico.',
     settings_terms: 'Términos de servicio', settings_privacy: 'Política de privacidad',
+    consent_title: 'Tus datos de salud siguen siendo tuyos',
+    crash_title: 'Algo ha ido mal',
+    crash_body: 'GutBloom ha tenido un problema inesperado en esta pantalla. Tu diario está a salvo: no se ha perdido nada. Inténtalo de nuevo y, si sigue ocurriendo, reiniciar la app suele solucionarlo.',
+    crash_retry: 'Inténtalo de nuevo',
+    consent_sub: 'GutBloom solo funciona registrando cómo te sientes y qué comes. Eso son datos de salud, así que necesitamos tu consentimiento explícito antes de hacerte una sola pregunta.',
+    consent_point_what: 'Qué se registra: tus síntomas y su intensidad, tus comidas, el sueño, el estrés y el agua — y tu ciclo, si lo sigues.',
+    consent_point_local: 'Se queda en este teléfono. No se envía nada a ninguna parte salvo que crees una cuenta, y entonces solo para respaldarlo y sincronizarlo con tus propios dispositivos.',
+    consent_point_never: 'Nunca se venden, nunca se usan para publicidad, nunca se comparten con aseguradoras ni empleadores. En esta app no hay rastreo.',
+    consent_point_undo: 'Puedes retirarlo cuando quieras en Ajustes, lo que elimina los datos que cubre.',
+    consent_read_policy: 'Leer la política de privacidad completa',
+    consent_checkbox: 'Acepto que GutBloom registre y trate mis datos de salud para llevar a cabo el programa.',
+    consent_footnote: 'Necesario porque los datos de salud están especialmente protegidos por el RGPD (artículo 9).',
+    consent_settings_title: 'Consentimiento de datos de salud',
+    consent_settings_given: 'Diste tu consentimiento el {date}.',
+    consent_withdraw: 'Retirar el consentimiento',
+    consent_withdraw_title: '¿Retirar tu consentimiento?',
+    consent_withdraw_body: 'Sin consentimiento no podemos seguir tratando tus datos de salud, así que retirarlo elimina tu diario, tu plan y tus resultados. Si tienes una cuenta, también se elimina. No se puede deshacer.',
+    consent_withdraw_confirm: 'Sí, retirar y eliminar',
+    consent_withdrawn: 'Consentimiento retirado. Tus datos se han eliminado.',
     plan_sub: 'Tu camino FODMAP en dos fases',
     plan_period_pause: 'Considera una pausa',
     plan_period_pause_sub: 'El período puede amplificar los síntomas un 30–40 %.',
@@ -1413,8 +1587,8 @@ const STRINGS = {
     plan_tolerated: 'Tolerado', plan_trigger: 'Desencadenante identificado',
     plan_in_progress: 'En progreso', plan_premium_tap: 'Premium — toca para desbloquear',
     plan_tap_start: 'Toca para empezar', plan_locked_until: 'Bloqueado hasta que estés listo/a',
-    plan_continue_reintro_title: '🌱 Continúa tu reintroducción',
-    plan_continue_reintro_body: 'Completaste tu primer desafío alimentario. Premium desbloquea los cinco restantes — la parte que construye tu lista personal de alimentos seguros.',
+    plan_continue_reintro_title: '🌱 Desbloquea tu reintroducción',
+    plan_continue_reintro_body: 'La reintroducción es Premium: pruebas los seis grupos FODMAP uno a uno y los resultados forman tu lista personal de alimentos seguros.',
     plan_disclaimer: 'Este plan es una orientación general, no un consejo médico. La dieta baja en FODMAP funciona mejor con un diagnóstico de SII y un dietista formado en FODMAP. Detente y busca atención si los síntomas son graves.',
     test_active_badge: 'TEST ACTIVO - DÍA {day} DE 3',
     test_portion: 'Porción de hoy: {portion}',
@@ -1423,7 +1597,7 @@ const STRINGS = {
     test_day_logged_done: 'Día {day} registrado. ¡Test completado!',
     test_cancel: 'Cancelar test',
     test_modal_title: 'Probar {name}',
-    test_protocol_badge: 'Protocolo Monash de 3 días',
+    test_protocol_badge: 'Protocolo de prueba de 3 días',
     test_protocol_body: 'Día 1: porción pequeña — Día 2: media — Día 3: grande\nSi reaccionas algún día, el test se detiene antes. Tras 3 días, descansa {rest} días antes de la siguiente categoría.',
     test_pick_food: 'Elige un alimento de prueba',
     test_day_portions: 'Día 1: {s} — Día 2: {m} — Día 3: {l}',
@@ -1444,7 +1618,6 @@ const STRINGS = {
     toast_test_complete: 'Test completo',
     toast_day_logged: 'Día {n} registrado',
     toast_product_logged: '{name} registrado',
-    toast_ai_logged: 'Escáner de IA registrado',
     toast_welcome_premium: 'Bienvenido/a a Premium — tu recorrido completo está desbloqueado',
     toast_diagnosed: 'Gracias — eso nos ayuda a personalizar tu plan',
     toast_period_started: 'Período iniciado',
@@ -1478,7 +1651,7 @@ const STRINGS = {
     risk_low: 'Bajo', risk_moderate: 'Moderado', risk_high: 'Alto',
     list_fermented: 'FERMENTADO', list_tolerated: 'tolerado', list_trigger: 'desencadenante',
     hist_high: 'ALTO', hist_mod: 'MOD', hist_liberator: 'LIBERADOR',
-    pill_day: 'Día {n}', detail_ferm_tag: 'FERMENTACIÓN', app_tagline: 'Tu intestino, en buenas manos',
+    pill_day: 'Día {n}', detail_ferm_tag: 'FERMENTACIÓN', app_tagline: 'Tu intestino, en buenas manos', welcome_badge: 'Empieza gratis', welcome_title: 'Descubre qué alimentos te sientan mal.\nVuelve a sentirte tú.', welcome_sub: 'El plan bajo en FODMAP guiado para el SII, con Flora a tu lado.', welcome_feat1: 'Un plan paso a paso, semana a semana', welcome_feat2: 'Descubre exactamente qué alimentos te afectan', welcome_feat3: 'Flora crece con tu progreso', welcome_create: 'Crear cuenta gratis', welcome_login: 'Ya tengo una cuenta', welcome_skip: 'Continuar sin cuenta',
     form_seedling: 'Semilla', form_sprout: 'Brote', form_growing: 'Creciendo',
     form_blooming: 'Floreciendo', form_thriving: 'Próspera',
 
@@ -1525,15 +1698,31 @@ const STRINGS = {
     account: 'Compte', account_sub: 'Connecte-toi pour sauvegarder et synchroniser ton parcours sur tous tes appareils.',
     account_signed_in: 'Connecté', account_manage: 'Gérer le compte',
     sign_in: 'Se connecter', sign_up: 'Créer un compte', sign_out: 'Se déconnecter',
+    account_delete: 'Supprimer le compte', account_delete_title: 'Supprimer ton compte ?',
+    account_delete_body: 'Ton compte et tout ce qui y est sauvegardé (repas, symptômes, ton plan et tes résultats de réintroduction) seront supprimés définitivement, ainsi que les données de ce téléphone. C\'est irréversible.',
+    account_delete_confirm: 'Oui, tout supprimer', account_deleted: 'Ton compte et tes données ont été supprimés.',
+    account_delete_failed: 'Impossible de supprimer le compte. Vérifie ta connexion et réessaie.',
     auth_title_login: 'Bon retour', auth_title_signup: 'Crée ton compte', auth_title_reset: 'Réinitialiser le mot de passe',
+    auth_title_any: 'Ton compte GutBloom',
+    auth_sub_email_step: 'Saisis ton e-mail. Si tu as déjà un compte, on te demandera ton mot de passe ; sinon, tu pourras en créer un.',
+    auth_password_new: 'Choisis un mot de passe',
+    auth_change_email: 'Modifier',
+    auth_sub_any: 'Saisis ton e-mail et un mot de passe. Si tu as déjà un compte, on te connecte ; sinon, on le crée.',
+    auth_err_wrong_password: 'Cette adresse a déjà un compte, mais ce mot de passe n\'est pas le bon. Réessaie, ou réinitialise-le ci-dessous.',
+    auth_cta_account: 'Se connecter ou créer un compte',
     auth_sub_login: 'Connecte-toi pour synchroniser ton parcours sur tous tes appareils.',
     auth_sub_signup: 'Tes données restent les tiennes — un compte les sauvegarde et les synchronise.',
     auth_sub_reset: 'Saisis ton e-mail et nous t\'enverrons un lien de réinitialisation.',
+    auth_title_newpw: 'Choisis un nouveau mot de passe',
+    auth_sub_newpw: 'Ton lien a fonctionné. Choisis un nouveau mot de passe et tu es de retour.',
+    auth_save_password: 'Enregistrer le mot de passe',
+    auth_pw_updated: 'Mot de passe modifié. Tu es connecté.',
+    auth_err_link: 'Ce lien n\'a pas fonctionné. Il a peut-être expiré — demandes-en un nouveau.',
     auth_email: 'E-mail', auth_email_ph: 'toi@exemple.com',
     auth_password: 'Mot de passe', auth_password_ph: 'Au moins 6 caractères',
     auth_forgot: 'Mot de passe oublié ?',
     auth_to_signup: 'Nouveau ici ? Crée un compte', auth_to_login: 'Déjà un compte ? Connecte-toi',
-    auth_send_reset: 'Envoyer le lien', auth_back_to_login: 'Retour à la connexion',
+    auth_send_reset: 'Envoyer le lien', auth_back_to_login: 'Retour à la connexion', auth_confirmed_continue: "J'ai confirmé, continuer",
     auth_err_empty: 'Saisis ton e-mail et ton mot de passe.',
     auth_err_email: 'Saisis une adresse e-mail valide.',
     auth_err_password_short: 'Le mot de passe doit comporter au moins 6 caractères.',
@@ -1545,12 +1734,10 @@ const STRINGS = {
     auth_err_mismatch: 'Les mots de passe ne correspondent pas.',
     auth_confirm_password: 'Confirmer le mot de passe', auth_confirm_password_ph: 'Ressaisis ton mot de passe',
     auth_show_password: 'Afficher le mot de passe', auth_hide_password: 'Masquer le mot de passe',
-    auth_sent_title: 'Vérifie tes e-mails', auth_sent_body: 'Nous avons envoyé un lien de confirmation à {email}. Ouvre-le pour activer ton compte, puis connecte-toi.',
+    auth_sent_title: 'Vérifie tes e-mails', auth_sent_body: 'Nous avons envoyé un lien de confirmation à {email}. Ouvre-le pour activer ton compte, puis reviens ici.',
     auth_reset_sent_body: 'Si {email} a un compte, un lien de réinitialisation est en route. Ouvre-le pour choisir un nouveau mot de passe.',
     account_nudge_title: 'Sauvegarde ta progression', account_nudge_sub: 'Crée un compte gratuit pour sauvegarder ton journal et ta colonie.', account_nudge_cta: 'Créer un compte gratuit', account_nudge_row_sub: 'Sauvegarde journal & colonie',
     levelup_save_cta: 'Sauvegarde ta colonie — crée un compte gratuit',
-    sync_now: 'Synchroniser', sync_syncing: 'Synchronisation…', sync_last: 'Dernière synchro {time}', sync_never: 'Pas encore synchronisé', sync_failed: 'Échec de la synchro — nouvelle tentative à venir.',
-    account_sync_sub: 'Tes entrées et aliments personnalisés sont sauvegardés et synchronisés automatiquement.',
     auth_check_email: 'Presque fini ! Vérifie tes e-mails pour confirmer ton compte, puis connecte-toi.',
     auth_reset_sent: 'Si cet e-mail est enregistré, un lien est en route.',
     auth_signed_out: 'Déconnecté.', auth_welcome_toast: 'Connecté. Bon retour ! 🌱',
@@ -1562,6 +1749,7 @@ const STRINGS = {
     tab_home: "Aujourd'hui", tab_foods: 'Aliments', tab_plan: 'Mon plan', tab_guide: 'GutGuide',
     onb_name_q: 'Quel est ton prénom ?', onb_name_sub: 'Ton prénom suffit.', onb_name_ph: 'Ton prénom',
     onb_safety_q: 'Avant de commencer', onb_safety_sub: 'Une rapide vérification de santé — c\'est important.',
+    onb_welcome_toast: 'Bienvenue, {name} 🌱', onb_welcome_toast_noname: 'Bienvenue 🌱',
     onb_start: 'Démarrer GutBloom',
     home_greeting: 'Bonjour',
     home_patterns: 'Mes tendances', home_todays_meals: 'Repas du jour',
@@ -1595,10 +1783,10 @@ const STRINGS = {
     detail_hist_lib: "Libérateur d'histamine — n'en contient pas mais peut déclencher ta production.",
     detail_profile_note: 'Selon ton profil. Modifiable dans les Réglages.',
     detail_portion_safe: 'Sûr en toute quantité',
-    detail_portion_low_then: "Faible jusqu'à {g}g, puis modéré",
-    detail_portion_low: "Jusqu'à {g}g — Faible en FODMAP",
-    detail_portion_mod: '{lo}–{hi}g — Modéré',
-    detail_portion_high_label: 'Au-delà de {g}g — Élevé',
+    detail_portion_low_then: "Faible jusqu'à environ {g} g, puis modéré",
+    detail_portion_low: "Jusqu'à environ {g} g — Faible en FODMAP",
+    detail_portion_mod: 'Environ {lo}–{hi} g — Modéré',
+    detail_portion_high_label: 'Au-delà d\'environ {g} g — Élevé',
     detail_portion_high_note: 'Élevé en FODMAP quelle que soit la quantité. À éviter pendant l\'élimination.',
     detail_ferm_good: 'BON À SAVOIR', detail_ferm_caution: 'ATTENTION', detail_ferm_mixed: 'TABLEAU MIXTE',
     detail_trigger_note: 'Un guide général pour les personnes atteintes de SII. Ta propre tolérance compte — la phase de réintroduction te le montrera.',
@@ -1622,14 +1810,15 @@ const STRINGS = {
     guide_count: '{n} questions', guide_no_results: "Aucune question ne correspond. Essaie un autre mot ou thème.",
     guide_flora_title: 'Curieux·se sur les FODMAP ?',
     guide_flora_sub: 'Flora a des réponses honnêtes et simples aux questions les plus fréquentes.',
-    scan_limit_title: 'Scans mensuels épuisés',
-    scan_limit_body: 'Tu as utilisé tous tes {n} scans IA de ce mois. Ton quota se réinitialise en début de mois prochain. En attendant, tu peux continuer à noter des repas par recherche ou code-barres — tous deux illimités.',
     paywall_includes: 'Ce que Premium inclut',
     pattern_watch: 'À surveiller', pattern_noticed: 'Remarqué', pattern_good: 'Bon signe',
     patterns_empty: "Continue à noter tes repas et ton ressenti. Les tendances apparaissent après environ une semaine.",
     export_share: 'Partager le résumé',
     export_share_again: 'Partager à nouveau',
     export_modal_title: 'Résumé pour le médecin',
+    export_pdf: 'Créer le PDF et partager',
+    export_share_text: 'Partager en texte brut à la place',
+    export_pdf_failed: 'Le PDF n\'a pas pu être créé. Tu peux partager la version texte à la place.',
     export_appt_title: 'Un résumé pour ton rendez-vous',
     export_appt_body: 'Ceci compile tes données enregistrées, les résultats de réintroduction et les tendances observées en un résumé que tu peux envoyer à ton médecin ou diététicien. Appuie sur Partager pour l\'envoyer par e-mail, messagerie ou le sauvegarder en note.',
     export_preview_label: 'Aperçu',
@@ -1700,7 +1889,7 @@ const STRINGS = {
     home_diagnosed: 'Je suis allé(e) chez le médecin et j\'ai un diagnostic',
     home_how_it_works: 'COMMENT ÇA MARCHE',
     home_how_intro: 'Les symptômes du SII sont souvent déclenchés par certains aliments, mais les déclencheurs diffèrent d\'une personne à l\'autre. GutBloom te guide avec une méthode éprouvée en deux phases pour trouver les tiens.',
-    home_step1_title: 'Note repas & ressenti', home_step1_sub: 'Recherche rapide, code-barres ou scan IA',
+    home_step1_title: 'Note repas & ressenti', home_step1_sub: 'Recherche rapide ou code-barres',
     home_step2_title: 'Phase d\'élimination', home_step2_sub: 'Pendant 4 à 6 semaines, tu manges des aliments simples et doux pour l\'intestin qui posent rarement problème. Cela apaise ton intestin et crée une base claire, sans symptômes.',
     home_step3_title: 'Phase de réintroduction', home_step3_sub: 'Tu réintroduis les aliments un par un et observes la réaction de ton corps : c\'est ainsi que tu identifies tes vrais déclencheurs et ceux qui sont sûrs.',
     home_step4_title: 'Mange en confiance', home_step4_sub: 'Crée ta liste personnelle d\'aliments sûrs et de déclencheurs connus pour profiter des repas avec moins de crises.',
@@ -1823,26 +2012,38 @@ const STRINGS = {
     paywall_headline_default: 'Débloque le parcours GutBloom complet',
     paywall_sub_default: 'Premium te donne tout ce qu\'il faut pour le parcours complet d\'élimination à réintroduction.',
     paywall_headline_reintro: 'Débloque ta réintroduction complète',
-    paywall_sub_reintro: 'Tu as terminé ton premier défi alimentaire. Premium débloque les cinq groupes FODMAP restants — la partie qui te donne ta liste personnelle d\'aliments sûrs.',
-    paywall_headline_recipes: 'Débloque plus de 50 recettes',
+    paywall_sub_reintro: 'La réintroduction est la seconde moitié de la méthode : tu testes un groupe FODMAP à la fois pour savoir auxquels tu réagis vraiment. Premium débloque les six, et la liste personnelle d\'aliments sûrs qui en sort.',
+    paywall_headline_recipes: 'Débloque les 50 recettes',
     paywall_sub_recipes: 'Tu as exploré les recettes gratuites. Premium ouvre la bibliothèque complète de repas sûrs pour l\'élimination, toutes cuisines confondues.',
     paywall_headline_history: 'Vois ton historique complet de tendances',
     paywall_sub_history: 'La version gratuite montre cette semaine. Premium garde ton historique complet pour observer les tendances sur des mois.',
     paywall_headline_export: 'Exporte tes données pour ton médecin',
     paywall_sub_export: 'Génère un PDF clair de tes symptômes, déclencheurs et progrès à partager avec ton médecin ou diététicien(ne).',
-    paywall_headline_scan: 'Le scan de repas par IA est une fonctionnalité Premium',
-    paywall_sub_scan: 'Prends en photo un repas pour une estimation FODMAP rapide. Premium inclut 30 scans par mois. La recherche d\'aliments et le scan de codes-barres restent gratuits.',
+    paywall_headline_elimdone: 'Quatre semaines. C\'était le plus dur.',
+    paywall_sub_elimdone: 'Ton intestin a eu sa remise à zéro. La réintroduction transforme cela en ta propre liste d\'aliments sûrs, un groupe FODMAP à la fois, avec Flora qui lit les résultats.',
+    paywall_headline_pattern: 'Tu viens de trouver ta première tendance.',
+    paywall_sub_pattern: 'C\'est à cela que servait le journal. Premium conserve tout ton historique, pour que les tendances se dessinent sur des mois et pas seulement sur cette semaine.',
+    paywall_headline_level: 'Ta colonie prospère.',
+    paywall_sub_level: 'Tu as tenu assez longtemps pour la voir grandir. Premium ouvre la réintroduction, les 50 recettes et le résumé pour ton médecin.',
     paywall_feat_reintro: 'Réintroduction complète', paywall_feat_reintro_sub: 'Teste les 6 groupes FODMAP, pas seulement le premier',
-    paywall_feat_recipes: 'Plus de 50 recettes', paywall_feat_recipes_sub: 'Chaque repas sûr, toutes cuisines',
+    paywall_feat_recipes: 'Les 50 recettes', paywall_feat_recipes_sub: 'Chaque repas sûr, toutes cuisines',
     paywall_feat_scan: 'Ta carte FODMAP personnelle', paywall_feat_scan_sub: 'Découvre exactement quels aliments et quelles portions te conviennent',
     paywall_feat_history: 'Historique complet de tendances', paywall_feat_history_sub: 'Vois les tendances sur des mois, pas seulement cette semaine',
     paywall_feat_export: 'Export médecin', paywall_feat_export_sub: 'Un PDF clair de tes données pour les consultations',
     paywall_free_note: 'La recherche d\'aliments, le scan de codes-barres, les journaux, GutGuide et la phase d\'élimination complète restent gratuits — toujours. Premium débloque la réintroduction et tout ce qui suit.',
     paywall_best_badge: 'IDÉAL POUR LE PARCOURS',
-    paywall_trial_note: '{price}. Résilie quand tu veux. Aucune pub, jamais.',
     paywall_trial_btn: 'Obtenir Premium',
-    paywall_annual_price: '69 €/an · environ 5,75 €/mois',
-    paywall_monthly_price: '8,99 €/mois',
+    paywall_per_month: 'environ {price}/mois',
+    paywall_renew_note: 'Renouvellement automatique jusqu\'à résiliation. Gère ou résilie à tout moment dans ton compte {store}.',
+    paywall_restore: 'Restaurer l\'achat',
+    paywall_restore_none: 'Aucun abonnement actif trouvé pour ce compte.',
+    paywall_restore_failed: 'Impossible de joindre la boutique. Réessaie.',
+    paywall_purchase_failed: 'L\'achat n\'a pas pu aboutir — rien n\'a été débité.',
+    paywall_store_unavailable: 'La boutique est injoignable pour le moment, Premium ne peut pas encore être acheté. Réessaie plus tard.',
+    paywall_store_dev: 'Les achats ne fonctionnent que dans une version installée de l\'app, pas dans Expo Go.',
+    paywall_loading_prices: 'Chargement des prix',
+    settings_manage_sub: 'Gérer l\'abonnement',
+    settings_restore: 'Restaurer l\'achat',
     annual: 'Annuel', monthly: 'Mensuel',
     settings_title: 'Réglages',
     settings_premium_active_sub: 'Ton parcours complet est débloqué. Merci pour ton soutien.',
@@ -1868,6 +2069,25 @@ const STRINGS = {
     settings_disclaimer_title: 'Avertissement santé',
     settings_disclaimer_body: 'GutBloom est un outil de bien-être et de suivi — pas un dispositif médical, et pas un substitut aux conseils, diagnostics ou traitements médicaux professionnels. Il ne diagnostique pas les maladies et ne remplace pas ton médecin. En cas de doute médical, consulte toujours un professionnel de santé. Le parcours low-FODMAP est plus efficace avec un diagnostic de SII et l\'accompagnement d\'un(e) diététicien(ne) formé(e) au FODMAP. Si tu as des symptômes graves ou inquiétants, contacte un professionnel médical.',
     settings_terms: 'Conditions d\'utilisation', settings_privacy: 'Politique de confidentialité',
+    consent_title: 'Tes données de santé restent les tiennes',
+    crash_title: 'Quelque chose a mal tourné',
+    crash_body: 'GutBloom a rencontré un problème inattendu sur cet écran. Ton journal est intact — rien n\'est perdu. Réessaie, et si cela continue, redémarrer l\'app suffit généralement.',
+    crash_retry: 'Réessayer',
+    consent_sub: 'GutBloom ne fonctionne qu\'en enregistrant comment tu te sens et ce que tu manges. Ce sont des données de santé : il nous faut donc ton accord explicite avant de poser la moindre question.',
+    consent_point_what: 'Ce qui est enregistré : tes symptômes et leur intensité, tes repas, ton sommeil, ton stress et l\'eau — et ton cycle, si tu le suis.',
+    consent_point_local: 'Tout reste sur ce téléphone. Rien n\'est envoyé ailleurs tant que tu ne crées pas de compte, et alors uniquement pour sauvegarder et synchroniser vers tes propres appareils.',
+    consent_point_never: 'Jamais vendues, jamais utilisées pour la publicité, jamais transmises à des assureurs ou à des employeurs. Il n\'y a aucun pistage dans cette app.',
+    consent_point_undo: 'Tu peux le retirer à tout moment dans les Réglages, ce qui supprime les données concernées.',
+    consent_read_policy: 'Lire la politique de confidentialité complète',
+    consent_checkbox: 'J\'accepte que GutBloom enregistre et traite mes données de santé pour mener le programme.',
+    consent_footnote: 'Nécessaire car les données de santé sont spécialement protégées par le RGPD (article 9).',
+    consent_settings_title: 'Consentement aux données de santé',
+    consent_settings_given: 'Tu as donné ton accord le {date}.',
+    consent_withdraw: 'Retirer mon consentement',
+    consent_withdraw_title: 'Retirer ton consentement ?',
+    consent_withdraw_body: 'Sans consentement, nous ne pouvons plus traiter tes données de santé : le retirer supprime donc ton journal, ton plan et tes résultats. Si tu as un compte, il est supprimé aussi. C\'est irréversible.',
+    consent_withdraw_confirm: 'Oui, retirer et supprimer',
+    consent_withdrawn: 'Consentement retiré. Tes données ont été supprimées.',
     plan_sub: 'Ton parcours FODMAP en deux phases',
     plan_period_pause: 'Envisage une pause',
     plan_period_pause_sub: 'Les règles peuvent amplifier les symptômes de 30–40 %.',
@@ -1885,8 +2105,8 @@ const STRINGS = {
     plan_tolerated: 'Toléré', plan_trigger: 'Déclencheur identifié',
     plan_in_progress: 'En cours', plan_premium_tap: 'Premium — touche pour débloquer',
     plan_tap_start: 'Touche pour commencer', plan_locked_until: 'Bloqué jusqu\'à ce que tu sois prêt(e)',
-    plan_continue_reintro_title: '🌱 Continue ta réintroduction',
-    plan_continue_reintro_body: 'Tu as terminé ton premier défi alimentaire. Premium débloque les cinq restants — la partie qui construit ta liste personnelle d\'aliments sûrs.',
+    plan_continue_reintro_title: '🌱 Débloque ta réintroduction',
+    plan_continue_reintro_body: 'La réintroduction est dans Premium : tu testes les six groupes FODMAP un par un, et les résultats forment ta liste personnelle d\'aliments sûrs.',
     plan_disclaimer: 'Ce plan est une orientation générale, pas un conseil médical. Le régime pauvre en FODMAP fonctionne mieux avec un diagnostic de SII et un(e) diététicien(ne) formé(e). Arrête et consulte si les symptômes sont sévères.',
     test_active_badge: 'TEST ACTIF - JOUR {day} SUR 3',
     test_portion: 'Portion du jour : {portion}',
@@ -1895,7 +2115,7 @@ const STRINGS = {
     test_day_logged_done: 'Jour {day} noté. Test terminé !',
     test_cancel: 'Annuler le test',
     test_modal_title: 'Tester {name}',
-    test_protocol_badge: 'Protocole Monash 3 jours',
+    test_protocol_badge: 'Protocole de test 3 jours',
     test_protocol_body: 'Jour 1 : petite portion — Jour 2 : moyenne — Jour 3 : grande\nSi tu réagis un jour, le test s\'arrête tôt. Après 3 jours, repos {rest} jours avant la catégorie suivante.',
     test_pick_food: 'Choisis un aliment à tester',
     test_day_portions: 'Jour 1 : {s} — Jour 2 : {m} — Jour 3 : {l}',
@@ -1916,7 +2136,6 @@ const STRINGS = {
     toast_test_complete: 'Test terminé',
     toast_day_logged: 'Jour {n} consigné',
     toast_product_logged: '{name} consigné',
-    toast_ai_logged: 'Scan IA enregistré',
     toast_welcome_premium: 'Bienvenue dans Premium — ton parcours complet est débloqué',
     toast_diagnosed: 'Merci — ça nous aide à adapter ton plan',
     toast_period_started: 'Règles commencées',
@@ -1950,7 +2169,7 @@ const STRINGS = {
     risk_low: 'Faible', risk_moderate: 'Modéré', risk_high: 'Élevé',
     list_fermented: 'FERMENTÉ', list_tolerated: 'toléré', list_trigger: 'déclencheur',
     hist_high: 'ÉLEVÉ', hist_mod: 'MODÉRÉ', hist_liberator: 'LIBÉRATEUR',
-    pill_day: 'Jour {n}', detail_ferm_tag: 'FERMENTATION', app_tagline: 'Ton intestin entre de bonnes mains',
+    pill_day: 'Jour {n}', detail_ferm_tag: 'FERMENTATION', app_tagline: 'Ton intestin entre de bonnes mains', welcome_badge: 'Gratuit pour commencer', welcome_title: 'Trouve les aliments qui te dérangent.\nRedeviens toi-même.', welcome_sub: 'Le programme pauvre en FODMAP guidé pour le SII, avec Flora à tes côtés.', welcome_feat1: 'Un programme pas à pas, semaine après semaine', welcome_feat2: 'Découvre exactement quels aliments te gênent', welcome_feat3: 'Flora grandit avec tes progrès', welcome_create: 'Créer un compte gratuit', welcome_login: "J'ai déjà un compte", welcome_skip: 'Continuer sans compte',
     form_seedling: 'Graine', form_sprout: 'Pousse', form_growing: 'En croissance',
     form_blooming: 'En fleur', form_thriving: 'Épanouie',
 
@@ -1997,15 +2216,31 @@ const STRINGS = {
     account: 'Account', account_sub: 'Accedi per salvare e sincronizzare il tuo percorso su tutti i dispositivi.',
     account_signed_in: 'Accesso eseguito', account_manage: 'Gestisci account',
     sign_in: 'Accedi', sign_up: 'Crea account', sign_out: 'Esci',
+    account_delete: 'Elimina account', account_delete_title: 'Eliminare il tuo account?',
+    account_delete_body: 'Il tuo account e tutto ciò che contiene (pasti, sintomi, il tuo piano e i risultati della reintroduzione) verranno eliminati per sempre, insieme ai dati su questo telefono. Non si può annullare.',
+    account_delete_confirm: 'Sì, elimina tutto', account_deleted: 'Il tuo account e i tuoi dati sono stati eliminati.',
+    account_delete_failed: "Impossibile eliminare l'account. Controlla la connessione e riprova.",
     auth_title_login: 'Bentornato', auth_title_signup: 'Crea il tuo account', auth_title_reset: 'Reimposta password',
+    auth_title_any: 'Il tuo account GutBloom',
+    auth_sub_email_step: 'Inserisci la tua e-mail. Se hai già un account ti chiederemo la password, altrimenti potrai crearne uno.',
+    auth_password_new: 'Scegli una password',
+    auth_change_email: 'Modifica',
+    auth_sub_any: 'Inserisci la tua e-mail e una password. Se hai già un account ti facciamo accedere, altrimenti lo creiamo.',
+    auth_err_wrong_password: 'Questa e-mail ha già un account, ma la password non è corretta. Riprova oppure reimpostala qui sotto.',
+    auth_cta_account: 'Accedi o crea un account',
     auth_sub_login: 'Accedi per sincronizzare il tuo percorso su tutti i dispositivi.',
     auth_sub_signup: 'I tuoi dati restano tuoi — un account li salva e li mantiene sincronizzati.',
     auth_sub_reset: 'Inserisci la tua email e ti invieremo un link per reimpostarla.',
+    auth_title_newpw: 'Scegli una nuova password',
+    auth_sub_newpw: 'Il tuo link ha funzionato. Scegli una nuova password e rientri subito.',
+    auth_save_password: 'Salva password',
+    auth_pw_updated: 'Password cambiata. Hai effettuato l\'accesso.',
+    auth_err_link: 'Questo link non ha funzionato. Potrebbe essere scaduto: richiedine uno nuovo.',
     auth_email: 'Email', auth_email_ph: 'tu@esempio.com',
     auth_password: 'Password', auth_password_ph: 'Almeno 6 caratteri',
     auth_forgot: 'Password dimenticata?',
     auth_to_signup: 'Nuovo qui? Crea un account', auth_to_login: 'Hai già un account? Accedi',
-    auth_send_reset: 'Invia link', auth_back_to_login: 'Torna all\'accesso',
+    auth_send_reset: 'Invia link', auth_back_to_login: 'Torna all\'accesso', auth_confirmed_continue: 'Ho confermato, continua',
     auth_err_empty: 'Inserisci email e password.',
     auth_err_email: 'Inserisci un indirizzo email valido.',
     auth_err_password_short: 'La password deve avere almeno 6 caratteri.',
@@ -2017,12 +2252,10 @@ const STRINGS = {
     auth_err_mismatch: 'Le password non coincidono.',
     auth_confirm_password: 'Conferma password', auth_confirm_password_ph: 'Reinserisci la password',
     auth_show_password: 'Mostra password', auth_hide_password: 'Nascondi password',
-    auth_sent_title: 'Controlla la tua email', auth_sent_body: 'Abbiamo inviato un link di conferma a {email}. Aprilo per attivare il tuo account, poi accedi.',
+    auth_sent_title: 'Controlla la tua email', auth_sent_body: 'Abbiamo inviato un link di conferma a {email}. Aprilo per attivare il tuo account, poi torna qui.',
     auth_reset_sent_body: 'Se {email} ha un account, il link per reimpostare la password è in arrivo. Aprilo per scegliere una nuova password.',
     account_nudge_title: 'Salva i tuoi progressi', account_nudge_sub: 'Crea un account gratuito per salvare il tuo diario e la tua colonia.', account_nudge_cta: 'Crea account gratuito', account_nudge_row_sub: 'Salva diario e colonia',
     levelup_save_cta: 'Salva la tua colonia — crea un account gratuito',
-    sync_now: 'Sincronizza ora', sync_syncing: 'Sincronizzazione…', sync_last: 'Ultima sincronizzazione {time}', sync_never: 'Non ancora sincronizzato', sync_failed: 'Sincronizzazione non riuscita — riproveremo.',
-    account_sync_sub: 'I tuoi diari e alimenti personalizzati vengono salvati e sincronizzati automaticamente.',
     auth_check_email: 'Ci siamo quasi! Controlla la tua email per confermare l\'account, poi accedi.',
     auth_reset_sent: 'Se questa email è registrata, il link è in arrivo.',
     auth_signed_out: 'Disconnesso.', auth_welcome_toast: 'Accesso eseguito. Bentornato! 🌱',
@@ -2034,6 +2267,7 @@ const STRINGS = {
     tab_home: 'Oggi', tab_foods: 'Alimenti', tab_plan: 'Il mio piano', tab_guide: 'GutGuide',
     onb_name_q: 'Come ti chiami?', onb_name_sub: 'Basta il nome.', onb_name_ph: 'Il tuo nome',
     onb_safety_q: 'Prima di iniziare', onb_safety_sub: 'Un rapido controllo di salute — è importante.',
+    onb_welcome_toast: 'Che bello averti qui, {name} 🌱', onb_welcome_toast_noname: 'Che bello averti qui 🌱',
     onb_start: 'Inizia GutBloom',
     home_greeting: 'Ciao',
     home_patterns: 'I miei schemi', home_todays_meals: 'Pasti di oggi',
@@ -2067,10 +2301,10 @@ const STRINGS = {
     detail_hist_lib: 'Liberatore di istamina — non contiene istamina ma può spingere il corpo a produrla.',
     detail_profile_note: 'In base al tuo profilo. Modifica nelle Impostazioni.',
     detail_portion_safe: 'Sicuro in qualsiasi quantità',
-    detail_portion_low_then: 'Basso fino a {g}g, poi moderato',
-    detail_portion_low: 'Fino a {g}g — Basso in FODMAP',
-    detail_portion_mod: '{lo}–{hi}g — Moderato',
-    detail_portion_high_label: 'Oltre {g}g — Alto',
+    detail_portion_low_then: 'Basso fino a circa {g} g, poi moderato',
+    detail_portion_low: 'Fino a circa {g} g — Basso in FODMAP',
+    detail_portion_mod: 'Circa {lo}–{hi} g — Moderato',
+    detail_portion_high_label: 'Oltre circa {g} g — Alto',
     detail_portion_high_note: 'Alto in FODMAP in qualsiasi quantità. Da evitare durante l\'eliminazione.',
     detail_ferm_good: 'UTILE SAPERE', detail_ferm_caution: 'ATTENZIONE', detail_ferm_mixed: 'QUADRO MISTO',
     detail_trigger_note: 'Una guida generale per le persone con IBS. La tua tolleranza personale è ciò che conta — la fase di reintroduzione te lo mostrerà.',
@@ -2094,14 +2328,15 @@ const STRINGS = {
     guide_count: '{n} domande', guide_no_results: 'Nessuna domanda corrisponde alla ricerca. Prova un\'altra parola o argomento.',
     guide_flora_title: 'Curiosità sui FODMAP?',
     guide_flora_sub: 'Flora ha risposte oneste e chiare alle domande più frequenti.',
-    scan_limit_title: 'Scansioni mensili esaurite',
-    scan_limit_body: 'Hai utilizzato tutte le {n} scansioni IA di questo mese. Il tuo limite si azzera all\'inizio del mese prossimo. Nel frattempo puoi continuare a registrare pasti tramite ricerca o codice a barre — entrambi senza limite.',
     paywall_includes: 'Cosa include Premium',
     pattern_watch: 'Da osservare', pattern_noticed: 'Notato', pattern_good: 'Buon segno',
     patterns_empty: 'Continua a registrare i pasti e come ti senti. Gli schemi emergono di solito dopo circa una settimana.',
     export_share: 'Condividi riepilogo',
     export_share_again: 'Condividi di nuovo',
     export_modal_title: 'Riepilogo per il medico',
+    export_pdf: 'Crea PDF e condividi',
+    export_share_text: 'Condividi come testo semplice',
+    export_pdf_failed: 'Non è stato possibile creare il PDF. Puoi condividere la versione testuale.',
     export_appt_title: 'Un riepilogo per il tuo appuntamento',
     export_appt_body: 'Questo raccoglie i tuoi dati registrati, i risultati della reintroduzione e i pattern osservati in un riepilogo che puoi inviare al tuo medico o dietista. Tocca Condividi per inviarlo tramite e-mail, messaggistica o salvarlo come nota.',
     export_preview_label: 'Anteprima',
@@ -2172,7 +2407,7 @@ const STRINGS = {
     home_diagnosed: 'Sono stato/a dal medico e ho una diagnosi',
     home_how_it_works: 'COME FUNZIONA',
     home_how_intro: 'I sintomi della sindrome dell\'intestino irritabile sono spesso scatenati da certi alimenti, ma i fattori scatenanti sono diversi per ognuno. GutBloom ti guida con un metodo collaudato in due fasi per individuare i tuoi.',
-    home_step1_title: 'Registra pasti e come ti senti', home_step1_sub: 'Ricerca rapida, codice a barre o scansione IA',
+    home_step1_title: 'Registra pasti e come ti senti', home_step1_sub: 'Ricerca rapida o codice a barre',
     home_step2_title: 'Fase di eliminazione', home_step2_sub: 'Per 4–6 settimane mangi cibi semplici e leggeri per l\'intestino che raramente causano disturbi. Questo calma l\'intestino e crea una base chiara e senza sintomi.',
     home_step3_title: 'Fase di reintroduzione', home_step3_sub: 'Reintroduci gli alimenti uno alla volta e osservi come reagisce il tuo corpo: così individui quali sono davvero i tuoi fattori scatenanti e quali sono sicuri.',
     home_step4_title: 'Mangia con serenità', home_step4_sub: 'Crea la tua lista personale di cibi sicuri e fattori scatenanti noti, per goderti i pasti con meno disturbi.',
@@ -2295,26 +2530,38 @@ const STRINGS = {
     paywall_headline_default: 'Sblocca il percorso completo di GutBloom',
     paywall_sub_default: 'Premium ti dà tutto ciò di cui hai bisogno per il percorso completo dall\'eliminazione alla reintroduzione.',
     paywall_headline_reintro: 'Sblocca la tua reintroduzione completa',
-    paywall_sub_reintro: 'Hai completato la prima sfida alimentare. Premium sblocca i restanti cinque gruppi FODMAP — la parte che ti dà la tua lista personale di alimenti sicuri.',
-    paywall_headline_recipes: 'Sblocca oltre 50 ricette',
+    paywall_sub_reintro: 'La reintroduzione è la seconda metà del metodo: provi un gruppo FODMAP alla volta per scoprire a quali reagisci davvero. Premium sblocca tutti e sei e l\'elenco personale di alimenti sicuri che ne deriva.',
+    paywall_headline_recipes: 'Sblocca le 50 ricette',
     paywall_sub_recipes: 'Hai esplorato le ricette gratuite. Premium apre la libreria completa di pasti sicuri per l\'eliminazione di tutte le cucine.',
     paywall_headline_history: 'Vedi la tua cronologia completa dei pattern',
     paywall_sub_history: 'La versione gratuita mostra questa settimana. Premium conserva la tua cronologia completa per osservare i pattern nel corso dei mesi.',
     paywall_headline_export: 'Esporta i tuoi dati per il medico',
     paywall_sub_export: 'Genera un PDF chiaro dei tuoi sintomi, fattori scatenanti e progressi da condividere con il tuo medico o dietista.',
-    paywall_headline_scan: 'La scansione IA dei pasti è una funzione Premium',
-    paywall_sub_scan: 'Fotografa un pasto per una stima FODMAP rapida. Premium include 30 scansioni al mese. La ricerca di alimenti e la scansione del codice a barre restano gratuite.',
+    paywall_headline_elimdone: 'Quattro settimane. Era la parte più difficile.',
+    paywall_sub_elimdone: 'Il tuo intestino ha avuto il suo reset. La reintroduzione lo trasforma nel tuo elenco personale di alimenti sicuri, un gruppo FODMAP alla volta, con Flora che legge i risultati.',
+    paywall_headline_pattern: 'Hai trovato il tuo primo modello.',
+    paywall_sub_pattern: 'È per questo che serviva il diario. Premium conserva tutto il tuo storico, così i modelli emergono nei mesi e non solo in questa settimana.',
+    paywall_headline_level: 'La tua colonia sta prosperando.',
+    paywall_sub_level: 'Hai continuato abbastanza a lungo per vederla crescere. Premium apre la reintroduzione, le 50 ricette e il riepilogo per il medico.',
     paywall_feat_reintro: 'Reintroduzione completa', paywall_feat_reintro_sub: 'Testa tutti e 6 i gruppi FODMAP, non solo il primo',
-    paywall_feat_recipes: 'Oltre 50 ricette', paywall_feat_recipes_sub: 'Ogni pasto sicuro, tutte le cucine',
+    paywall_feat_recipes: 'Le 50 ricette', paywall_feat_recipes_sub: 'Ogni pasto sicuro, tutte le cucine',
     paywall_feat_scan: 'La tua mappa FODMAP personale', paywall_feat_scan_sub: 'Scopri esattamente quali alimenti e porzioni fanno per te',
     paywall_feat_history: 'Cronologia completa dei pattern', paywall_feat_history_sub: 'Osserva le tendenze nel corso dei mesi, non solo questa settimana',
     paywall_feat_export: 'Esportazione per il medico', paywall_feat_export_sub: 'Un PDF chiaro dei tuoi dati per gli appuntamenti',
     paywall_free_note: 'La ricerca di alimenti, la scansione del codice a barre, il registro, GutGuide e la fase di eliminazione completa restano gratuiti — per sempre. Premium sblocca la reintroduzione e tutto ciò che segue.',
     paywall_best_badge: 'IDEALE PER IL PERCORSO',
-    paywall_trial_note: '{price}. Disdici quando vuoi. Nessuna pubblicità, mai.',
     paywall_trial_btn: 'Ottieni Premium',
-    paywall_annual_price: '69 €/anno · circa 5,75 €/mese',
-    paywall_monthly_price: '8,99 €/mese',
+    paywall_per_month: 'circa {price}/mese',
+    paywall_renew_note: 'Si rinnova automaticamente fino alla disdetta. Gestisci o disdici quando vuoi nel tuo account {store}.',
+    paywall_restore: 'Ripristina acquisto',
+    paywall_restore_none: 'Nessun abbonamento attivo trovato per questo account dello store.',
+    paywall_restore_failed: 'Non è stato possibile contattare lo store. Riprova.',
+    paywall_purchase_failed: 'Non è stato possibile completare l\'acquisto — non è stato addebitato nulla.',
+    paywall_store_unavailable: 'Lo store non è raggiungibile in questo momento, quindi Premium non può ancora essere acquistato. Riprova più tardi.',
+    paywall_store_dev: 'Gli acquisti funzionano solo in una versione installata dell\'app, non in Expo Go.',
+    paywall_loading_prices: 'Caricamento prezzi',
+    settings_manage_sub: 'Gestisci abbonamento',
+    settings_restore: 'Ripristina acquisto',
     annual: 'Annuale', monthly: 'Mensile',
     settings_title: 'Impostazioni',
     settings_premium_active_sub: 'Il tuo percorso completo è sbloccato. Grazie per il tuo supporto.',
@@ -2340,6 +2587,25 @@ const STRINGS = {
     settings_disclaimer_title: 'Avviso sulla salute',
     settings_disclaimer_body: 'GutBloom è uno strumento di benessere e monitoraggio — non un dispositivo medico, e non un sostituto della consulenza, diagnosi o trattamento medico professionale. Non diagnostica condizioni né sostituisce il tuo medico. Per qualsiasi dubbio medico, rivolgiti sempre a un professionista sanitario. Il percorso low-FODMAP funziona meglio con una diagnosi di IBS e il supporto di un dietista formato sul FODMAP. Se hai sintomi gravi o allarmanti, contatta un medico.',
     settings_terms: 'Termini di servizio', settings_privacy: 'Informativa sulla privacy',
+    consent_title: 'I tuoi dati sulla salute restano tuoi',
+    crash_title: 'Qualcosa è andato storto',
+    crash_body: 'GutBloom ha incontrato un problema inatteso in questa schermata. Il tuo diario è al sicuro: non è andato perso nulla. Riprova e, se continua, riavviare l\'app di solito risolve.',
+    crash_retry: 'Riprova',
+    consent_sub: 'GutBloom funziona solo registrando come ti senti e cosa mangi. Sono dati sulla salute, quindi ci serve il tuo consenso esplicito prima di farti una sola domanda.',
+    consent_point_what: 'Cosa viene registrato: i tuoi sintomi e la loro intensità, i pasti, il sonno, lo stress e l\'acqua — e il tuo ciclo, se lo segui.',
+    consent_point_local: 'Resta su questo telefono. Nulla viene inviato altrove se non crei un account, e in quel caso solo per salvarlo e sincronizzarlo sui tuoi dispositivi.',
+    consent_point_never: 'Mai venduti, mai usati per la pubblicità, mai condivisi con assicurazioni o datori di lavoro. In questa app non c\'è alcun tracciamento.',
+    consent_point_undo: 'Puoi revocarlo quando vuoi nelle Impostazioni: i dati che copre vengono eliminati.',
+    consent_read_policy: 'Leggi l\'informativa sulla privacy completa',
+    consent_checkbox: 'Acconsento che GutBloom registri e tratti i miei dati sulla salute per svolgere il percorso.',
+    consent_footnote: 'Necessario perché i dati sulla salute sono particolarmente protetti dal GDPR (art. 9).',
+    consent_settings_title: 'Consenso ai dati sulla salute',
+    consent_settings_given: 'Hai dato il consenso il {date}.',
+    consent_withdraw: 'Revoca il consenso',
+    consent_withdraw_title: 'Revocare il consenso?',
+    consent_withdraw_body: 'Senza consenso non possiamo continuare a trattare i tuoi dati sulla salute, quindi revocarlo elimina il diario, il piano e i risultati. Se hai un account, viene eliminato anche quello. L\'operazione non è reversibile.',
+    consent_withdraw_confirm: 'Sì, revoca ed elimina',
+    consent_withdrawn: 'Consenso revocato. I tuoi dati sono stati eliminati.',
     plan_sub: 'Il tuo percorso FODMAP in due fasi',
     plan_period_pause: 'Considera una pausa',
     plan_period_pause_sub: 'Il ciclo può amplificare i sintomi del 30–40 %.',
@@ -2357,8 +2623,8 @@ const STRINGS = {
     plan_tolerated: 'Tollerato', plan_trigger: 'Fattore scatenante identificato',
     plan_in_progress: 'In corso', plan_premium_tap: 'Premium — tocca per sbloccare',
     plan_tap_start: 'Tocca per iniziare', plan_locked_until: 'Bloccato finché non sei pronto/a',
-    plan_continue_reintro_title: '🌱 Continua la tua reintroduzione',
-    plan_continue_reintro_body: 'Hai completato la prima sfida alimentare. Premium sblocca le cinque rimanenti — la parte che costruisce la tua lista personale di alimenti sicuri.',
+    plan_continue_reintro_title: '🌱 Sblocca la tua reintroduzione',
+    plan_continue_reintro_body: 'La reintroduzione è Premium: provi i sei gruppi FODMAP uno alla volta e i risultati diventano il tuo elenco personale di alimenti sicuri.',
     plan_disclaimer: 'Questo piano è una guida generale, non un consiglio medico. La dieta low-FODMAP funziona meglio con una diagnosi di IBS e un dietista formato sul FODMAP. Fermati e cerca assistenza se i sintomi sono gravi.',
     test_active_badge: 'TEST ATTIVO - GIORNO {day} DI 3',
     test_portion: 'Porzione di oggi: {portion}',
@@ -2367,7 +2633,7 @@ const STRINGS = {
     test_day_logged_done: 'Giorno {day} registrato. Test completato!',
     test_cancel: 'Annulla test',
     test_modal_title: 'Testa {name}',
-    test_protocol_badge: 'Protocollo Monash 3 giorni',
+    test_protocol_badge: 'Protocollo di test 3 giorni',
     test_protocol_body: 'Giorno 1: porzione piccola — Giorno 2: media — Giorno 3: grande\nSe hai una reazione, il test si interrompe prima. Dopo 3 giorni, riposa {rest} giorni prima della categoria successiva.',
     test_pick_food: 'Scegli un alimento da testare',
     test_day_portions: 'Giorno 1: {s} — Giorno 2: {m} — Giorno 3: {l}',
@@ -2388,7 +2654,6 @@ const STRINGS = {
     toast_test_complete: 'Test completato',
     toast_day_logged: 'Giorno {n} registrato',
     toast_product_logged: '{name} registrato',
-    toast_ai_logged: 'Scansione IA registrata',
     toast_welcome_premium: 'Benvenuto/a in Premium — il tuo percorso completo è sbloccato',
     toast_diagnosed: 'Grazie — questo ci aiuta a personalizzare il tuo piano',
     toast_period_started: 'Ciclo iniziato',
@@ -2422,7 +2687,7 @@ const STRINGS = {
     risk_low: 'Basso', risk_moderate: 'Moderato', risk_high: 'Alto',
     list_fermented: 'FERMENTATO', list_tolerated: 'tollerato', list_trigger: 'scatenante',
     hist_high: 'ALTO', hist_mod: 'MOD', hist_liberator: 'LIBERATORE',
-    pill_day: 'Giorno {n}', detail_ferm_tag: 'FERMENTAZIONE', app_tagline: 'Il tuo intestino, in buone mani',
+    pill_day: 'Giorno {n}', detail_ferm_tag: 'FERMENTAZIONE', app_tagline: 'Il tuo intestino, in buone mani', welcome_badge: 'Inizia gratis', welcome_title: 'Scopri i cibi che ti fanno male.\nTorna a sentirti te.', welcome_sub: 'Il piano low-FODMAP guidato per il colon irritabile, con Flora al tuo fianco.', welcome_feat1: 'Un piano passo dopo passo, settimana per settimana', welcome_feat2: 'Scopri esattamente quali cibi ti disturbano', welcome_feat3: 'Flora cresce insieme ai tuoi progressi', welcome_create: 'Crea un account gratuito', welcome_login: 'Ho già un account', welcome_skip: 'Continua senza account',
     form_seedling: 'Seme', form_sprout: 'Germoglio', form_growing: 'In crescita',
     form_blooming: 'In fioritura', form_thriving: 'Prospera',
 
@@ -2492,6 +2757,10 @@ function makeT(lang) {
     return str;
   };
 }
+
+// Where the user was when things broke, mirrored like _uiLang so the error boundary
+// — which sits outside the app and holds no props — can name the screen in a report.
+let _crashScreen = 'start';
 
 // Module-level UI language mirror, synced by the App on every render. Lets
 // components that don't receive the `t` prop still localize via tG(...).
@@ -3781,6 +4050,16 @@ function recentMeals(log, n) {
 // Collision-resistant, globally-unique-ish id for records that will sync to a backend later.
 // (bare Date.now() collides across devices/users — this adds a random suffix.) Roughly
 // time-sortable via the base36 timestamp prefix.
+// A consent date in the reader's own language, falling back to the ISO day if the
+// platform has no data for that locale.
+function formatConsentDate(iso, lang) {
+  try {
+    return new Date(iso).toLocaleDateString(lang, { year: 'numeric', month: 'long', day: 'numeric' });
+  } catch {
+    return String(iso).slice(0, 10);
+  }
+}
+
 function uid(prefix) {
   return (prefix || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
@@ -3953,7 +4232,7 @@ const FORMS = {
   grown:    { rBody: 50, body: '#6fa86f', inner: '#bfe0bf', cilia: 18, leaves: 0, glow: false, sparkle: false, specks: 3 },
   thriving: { rBody: 50, body: '#5fa85f', inner: '#b8e0b8', cilia: 18, leaves: 3, glow: true,  sparkle: true,  specks: 4 },
 };
-function Flora({ size = 140, mood = 'good', form = 'grown', blink = false }) {
+function Flora({ size = 140, mood = 'good', form = 'grown', blink = false, look = null }) {
   const m = mood === 'happy' ? 'good' : mood === 'queasy' ? 'bad' : mood;
   const bad = m === 'bad';
   const soso = m === 'soso';
@@ -3964,6 +4243,7 @@ function Flora({ size = 140, mood = 'good', form = 'grown', blink = false }) {
   const k = f.rBody / 50; // speck scale
   const ciliaPaths = f.cilia > 0 ? ciliaFringe(f.rBody, f.cilia) : [];
   const mouth = bad ? 'M66 89 Q75 81 84 89' : soso ? 'M66 86 L84 86' : 'M66 84 Q75 93 84 84';
+  const lx = look ? look.x : 0, ly = look ? look.y : 0; // gaze offset for the open eyes
 
   return (
     <Svg width={size} height={size} viewBox="0 0 150 150">
@@ -4008,10 +4288,10 @@ function Flora({ size = 140, mood = 'good', form = 'grown', blink = false }) {
         </>
       ) : (
         <>
-          <Circle cx="63" cy="72" r="6.5" fill={THEME.ink} />
-          <Circle cx="87" cy="72" r="6.5" fill={THEME.ink} />
-          <Circle cx="65" cy="69.5" r="2.2" fill="#fff" />
-          <Circle cx="89" cy="69.5" r="2.2" fill="#fff" />
+          <Circle cx={63 + lx} cy={72 + ly} r="6.5" fill={THEME.ink} />
+          <Circle cx={87 + lx} cy={72 + ly} r="6.5" fill={THEME.ink} />
+          <Circle cx={65 + lx} cy={69.5 + ly} r="2.2" fill="#fff" />
+          <Circle cx={89 + lx} cy={69.5 + ly} r="2.2" fill="#fff" />
         </>
       )}
       {/* cheeks */}
@@ -4071,6 +4351,25 @@ function BlinkingFlora(props) {
   );
 }
 
+// Flora that stays perfectly still and just blinks. She holds the viewer's gaze:
+// no glancing left and right, which read as restless rather than alive.
+function LookingFlora(props) {
+  const [blink, setBlink] = useState(false);
+  useEffect(() => {
+    if (_reduceMotion) return;
+    let blinkTimer, openTimer;
+    const scheduleBlink = () => {
+      blinkTimer = setTimeout(() => {
+        setBlink(true);
+        openTimer = setTimeout(() => { setBlink(false); scheduleBlink(); }, 140);
+      }, 2400 + Math.random() * 2600);
+    };
+    scheduleBlink();
+    return () => { clearTimeout(blinkTimer); clearTimeout(openTimer); };
+  }, []);
+  return <Flora {...props} blink={blink} />;
+}
+
 // Branded launch animation: Flora springs in and breathes while a ring of
 // little probiotic dots orbits her (an on-brand spinner), and the wordmark
 // fades up. Shown while the app hydrates.
@@ -4117,6 +4416,96 @@ function SplashScreen({ t }) {
         <Text style={{ fontSize: 13, color: THEME.textMuted, marginTop: 4 }}>{t('app_tagline')}</Text>
       </Animated.View>
     </SafeAreaViewSC>
+    </SafeAreaProvider>
+  );
+}
+
+// First screen for anyone not signed in: sign in, create an account, or skip
+// straight into onboarding. Flora sits still (only her eyes move) while dots orbit
+// her and colour bubbles drift in a soft gradient; the copy and buttons stagger in underneath.
+function WelcomeScreen({ onCreate, onSkip, t }) {
+  const enter = useRef(new Animated.Value(_reduceMotion ? 1 : 0)).current;
+  const drift = useRef(new Animated.Value(0)).current;
+  const orbit = useRef(new Animated.Value(0)).current;
+  const rows = useRef([0, 1, 2, 3].map(() => new Animated.Value(_reduceMotion ? 1 : 0))).current;
+  useEffect(() => {
+    NativeSplash.hideAsync().catch(() => {});
+    if (_reduceMotion) return;
+    Animated.spring(enter, { toValue: 1, friction: 6, tension: 50, useNativeDriver: true }).start();
+    Animated.stagger(120, rows.map(v => Animated.timing(v, { toValue: 1, duration: 420, delay: 250, easing: Easing.out(Easing.cubic), useNativeDriver: true }))).start();
+    const d = Animated.loop(Animated.timing(drift, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true }));
+    const o = Animated.loop(Animated.timing(orbit, { toValue: 1, duration: 14000, easing: Easing.linear, useNativeDriver: true }));
+    d.start(); o.start();
+    return () => { d.stop(); o.stop(); };
+  }, []);
+  const rotate = orbit.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const slide = (v) => ({ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] });
+  // Background bubbles: horizontal position (share of width), top, size, colour.
+  const winW = Dimensions.get('window').width;
+  const bubbles = [
+    { x: 0.06, y: 70, d: 46, c: '#f6c96b' }, { x: 0.78, y: 40, d: 30, c: '#ef9fbf' }, { x: 0.84, y: 210, d: 54, c: '#8fcf8f' },
+    { x: 0.10, y: 260, d: 24, c: '#86bde8' }, { x: 0.60, y: 120, d: 16, c: '#f6c96b' }, { x: 0.30, y: 20, d: 18, c: '#8fcf8f' },
+  ];
+  const dots = ['#5fb06a', '#f0bd4f', '#ec84ac', '#5fa8e0', '#5fb06a', '#f0bd4f'];
+  const R = 104, C = 110;
+  const feats = [
+    { icon: '🗓️', bg: '#dcefd6', text: t('welcome_feat1') },
+    { icon: '🔎', bg: '#fbeed3', text: t('welcome_feat2') },
+    { icon: '🌱', bg: '#fbe0ea', text: t('welcome_feat3') },
+  ];
+  return (
+    <SafeAreaProvider>
+    <LinearGradient colors={['#d9efd0', '#f4f7f2', '#fdeedd']} locations={[0, 0.55, 1]} style={{ flex: 1 }}>
+      <StatusBar barStyle="dark-content" />
+      <SafeAreaViewSC style={{ flex: 1 }} edges={['top', 'bottom', 'left', 'right']}>
+        {bubbles.map((bb, i) => {
+          const y = drift.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, i % 2 ? 14 : -14, 0] });
+          return <Animated.View key={i} pointerEvents="none" style={{ position: 'absolute', left: winW * bb.x, top: bb.y, width: bb.d, height: bb.d, borderRadius: bb.d / 2, backgroundColor: bb.c, opacity: 0.35, transform: [{ translateY: y }] }} />;
+        })}
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingBottom: 12 }} showsVerticalScrollIndicator={false} bounces={false}>
+          <View style={{ alignItems: 'center', marginTop: 20 }}>
+            <View style={{ width: 220, height: 220, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ position: 'absolute', width: 170, height: 170, borderRadius: 85, backgroundColor: '#ffffff', opacity: 0.6 }} />
+              <Animated.View pointerEvents="none" style={{ position: 'absolute', width: 220, height: 220, transform: [{ rotate }] }}>
+                {dots.map((c, i) => {
+                  const a = (i / dots.length) * 2 * Math.PI;
+                  const sz = i % 2 ? 9 : 13;
+                  return <View key={i} style={{ position: 'absolute', left: C + Math.cos(a) * R - sz / 2, top: C + Math.sin(a) * R - sz / 2, width: sz, height: sz, borderRadius: sz / 2, backgroundColor: c }} />;
+                })}
+              </Animated.View>
+              <View style={{ zIndex: 1 }}><LookingFlora size={140} mood="good" form="thriving" /></View>
+            </View>
+            <Animated.View style={[{ alignItems: 'center' }, slide(enter)]}>
+              <View style={{ backgroundColor: THEME.amberBg, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 12, marginTop: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: THEME.amberText }}>✨ {t('welcome_badge')}</Text>
+              </View>
+              <Text style={{ fontSize: 34, fontWeight: '800', color: THEME.ink, letterSpacing: -0.8, marginTop: 10 }}>GutBloom</Text>
+              <Text style={{ fontSize: 21, fontWeight: '700', color: THEME.primaryDark, textAlign: 'center', marginTop: 8, lineHeight: 28 }}>{t('welcome_title')}</Text>
+              <Text style={{ fontSize: 15, color: THEME.textSoft, textAlign: 'center', marginTop: 8, lineHeight: 21 }}>{t('welcome_sub')}</Text>
+            </Animated.View>
+          </View>
+          <View style={{ marginTop: 20, gap: 10 }}>
+            {feats.map((f, i) => (
+              <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.8)', borderRadius: 16, padding: 12 }, slide(rows[i])]}>
+                <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: f.bg, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 18 }}>{f.icon}</Text></View>
+                <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: THEME.ink }}>{f.text}</Text>
+              </Animated.View>
+            ))}
+          </View>
+          <View style={{ flex: 1, minHeight: 20 }} />
+          <Animated.View style={slide(rows[3])}>
+            <TouchableOpacity onPress={onCreate} activeOpacity={0.85} accessibilityRole="button" style={{ borderRadius: 18, overflow: 'hidden' }}>
+              <LinearGradient colors={['#5fa865', '#3f7f47']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingVertical: 17, alignItems: 'center' }}>
+                <Text style={{ fontSize: 17, fontWeight: '700', color: '#ffffff' }}>{t('auth_cta_account')}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onSkip} accessibilityRole="button" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={{ marginTop: 16, alignItems: 'center' }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: THEME.textMuted }}>{t('welcome_skip')}</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </ScrollView>
+      </SafeAreaViewSC>
+    </LinearGradient>
     </SafeAreaProvider>
   );
 }
@@ -5562,25 +5951,6 @@ function nextReintroAction({ currentPhase, reintroProgress, activeTest, periodAc
   return { type: 'ready', text: P('na_ready_begin', {}, 'Ready to test the next category. Pick one below to begin.') };
 }
 
-async function parseMealWithAI(text) {
-  await new Promise(r => setTimeout(r, 1200));
-  const lower = text.toLowerCase();
-  const candidates = FOODS.filter(f => {
-    const name = f.name.toLowerCase();
-    const firstWord = name.split(' ')[0].replace(/[()]/g, '');
-    return lower.includes(firstWord) ||
-      ((lower.includes('ragu') || lower.includes('bolognese') || lower.includes('sauce')) &&
-       (f.id === 'onion' || f.id === 'garlic' || f.id === 'tomato' || f.id === 'beef' || f.id === 'pasta'));
-  });
-  const seen = new Set();
-  const result = [];
-  for (const f of candidates) {
-    if (!seen.has(f.id)) { seen.add(f.id); result.push(f); }
-    if (result.length >= 8) break;
-  }
-  return result;
-}
-
 // Snack-compatible date/time picker: quick buttons + editable HH:MM text input.
 function DateTimeRow({ value, onChange }) {
   // Last 14 days (oldest → today), so a forgotten entry can be backdated. Picking
@@ -5911,14 +6281,25 @@ const STORAGE_KEYS = {
   currentPhase:    '@gutly:currentPhase',
   phaseStartDate:  '@gutly:phaseStartDate',
   isPremium:       '@gutly:isPremium',
-  scanUsage:       '@gutly:scanUsage',
+  consent:         '@gutly:consent',     // the explicit health-data consent record (GDPR Art. 9(2)(a))
+  upsellsShown:    '@gutly:upsellsShown', // { milestone: iso } — which Premium offers have been made
   periodActive:    '@gutly:periodActive',
   onboardingDone:  '@gutly:onboardingDone',
   celebratedLevel: '@gutly:celebratedLevel',
   barcodeIntroSeen: '@gutly:barcodeIntroSeen',
   customFoods:     '@gutly:customFoods',
   accountBannerDismissed: '@gutly:accountBannerDismissed',
+  syncStateTimes:  '@gutly:syncStateTimes',   // { field: iso } when each synced app-state field last changed here
+  syncTombstones:  '@gutly:syncTombstones',   // { recordId: { kind, at } } records deleted here, so the deletion syncs
+  syncedOwner:     '@gutly:syncedOwner',      // user id this phone last synced with
 };
+
+// App state (not individual records) that follows the account to a new phone.
+// Each field is one `records` row with kind 'state' and id 'state:<field>'.
+// Premium is not in this list: it comes from the store (see purchases.ts), not from sync.
+const SYNCED_STATE_FIELDS = ['profile', 'reintroProgress', 'testHistory', 'activeTest', 'currentPhase', 'phaseStartDate', 'periodActive', 'langPref', 'celebratedLevel', 'onboardingDone', 'consent', 'upsellsShown'];
+// Values a fresh install starts with, as JSON — used to tell real data from defaults.
+const SYNCED_STATE_DEFAULTS = { profile: '{}', reintroProgress: '{}', testHistory: '[]', activeTest: 'null', currentPhase: '"not_started"', phaseStartDate: 'null', periodActive: 'false', langPref: '"auto"', celebratedLevel: 'null', onboardingDone: 'false', consent: 'null', upsellsShown: '{}' };
 
 async function storageGet(key) {
   try {
@@ -5939,8 +6320,60 @@ async function storageSet(key, value) {
   }
 }
 
+// Catches a render error anywhere in the app. Without this, one bad render shows a
+// blank screen with no way out and no word of it to us — the worst failure an app can
+// have, because nobody reports what they cannot describe. The journal is untouched by
+// a render error: it is already on disk, so "try again" is a real offer, not a hope.
+class ErrorBoundary extends React.Component<{ children?: any }, { error: any }> {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    reportCrash(error, info && info.componentStack, _crashScreen);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <SafeAreaProvider>
+      <SafeAreaViewSC style={{ flex: 1, backgroundColor: THEME.bg }} edges={['top', 'left', 'right']}>
+        <StatusBar barStyle="dark-content" />
+        <View style={{ flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center' }}>
+          <Flora size={110} mood="soso" />
+          <Text style={{ fontSize: 22, fontWeight: '700', color: THEME.ink, textAlign: 'center', marginTop: 18 }}>
+            {tG('crash_title')}
+          </Text>
+          <Text style={{ fontSize: 14, color: '#6b7a6b', textAlign: 'center', marginTop: 10, lineHeight: 21 }}>
+            {tG('crash_body')}
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              // A real restart where the platform allows one (a build with
+              // expo-updates); in Expo Go this throws, so fall back to re-rendering.
+              Updates.reloadAsync().catch(() => this.setState({ error: null }));
+            }}
+            accessibilityRole="button"
+            style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 28 }]}
+          >
+            <Text style={s.btnPrimaryText}>{tG('crash_retry')}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaViewSC>
+      </SafeAreaProvider>
+    );
+  }
+}
+
 export default function App() {
+  return <ErrorBoundary><GutBloomApp /></ErrorBoundary>;
+}
+
+function GutBloomApp() {
   const [screen, setScreen] = useState('onboarding');
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false); // "continue without an account" on the welcome screen
   // Language: 'auto' follows the phone; otherwise an explicit override from Settings.
   const [langPref, setLangPref] = useState('auto');
   // Regular users always follow the phone's language. The manual override is a
@@ -5956,6 +6389,10 @@ export default function App() {
   const openRecipes = (from) => { setRecipesReturn(from); setTab('recipes'); };
   const [log, setLog] = useState([]);
   const [customFoods, setCustomFoods] = useState([]);
+  // Sync bookkeeping (see SYNCED_STATE_FIELDS and STORAGE_KEYS.sync*).
+  const [stateTimes, setStateTimes] = useState({});
+  const [tombstones, setTombstones] = useState({});
+  const [syncedOwner, setSyncedOwner] = useState(null);
   const [reintroProgress, setReintroProgress] = useState({});
   // Kept-alive Foods screen, memoized so it doesn't re-render on unrelated App renders (e.g.
   // tapping another tab). Same element reference → React skips the subtree. Rebuilds only when
@@ -5968,9 +6405,18 @@ export default function App() {
   const [pendingReintroPrompt, setPendingReintroPrompt] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState(null);
+  // Premium belongs to the store, not to the app: `isPremium` mirrors the RevenueCat
+  // "premium" entitlement. The copy in AsyncStorage is only a cache, so a paying user
+  // keeps their features offline and at launch; the store is asked again as soon as it
+  // can be reached. Nothing in the UI may turn this on by itself.
   const [isPremium, setIsPremium] = useState(false);
-  // AI scan allowance: tracks scans used and which month the count belongs to.
-  const [scanUsage, setScanUsage] = useState({ month: new Date().toISOString().slice(0, 7), used: 0 });
+  const [customerInfo, setCustomerInfo] = useState(null);
+  // The health-data consent record, or null until it is given. Without it the app shows
+  // the consent screen instead of onboarding or the main tabs.
+  const [consent, setConsent] = useState(null);
+  // Which milestone Premium offers have already been made, and when.
+  const [upsellsShown, setUpsellsShown] = useState({});
+  const applyCustomerInfo = (info) => { if (!info) return; setCustomerInfo(info); setIsPremium(hasPremium(info)); };
   const [periodActive, setPeriodActive] = useState(false);
   const [currentPhase, setCurrentPhase] = useState('not_started');
   const [phaseStartDate, setPhaseStartDate] = useState(null);
@@ -6013,7 +6459,8 @@ export default function App() {
         // Each piece loads independently. A failure on one key never blocks the rest.
         const [
           sProfile, sLang, sLog, sReintro, sHistory, sActive,
-          sPhase, sPhaseDate, sPremium, sScan, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed,
+          sPhase, sPhaseDate, sPremium, sPeriod, sOnbDone, sCelebrated, sCustomFoods, sBannerDismissed, sConsent, sUpsells,
+          sStateTimes, sTombstones, sSyncedOwner,
         ] = await Promise.all([
           storageGet(STORAGE_KEYS.profile),
           storageGet(STORAGE_KEYS.langPref),
@@ -6024,16 +6471,23 @@ export default function App() {
           storageGet(STORAGE_KEYS.currentPhase),
           storageGet(STORAGE_KEYS.phaseStartDate),
           storageGet(STORAGE_KEYS.isPremium),
-          storageGet(STORAGE_KEYS.scanUsage),
           storageGet(STORAGE_KEYS.periodActive),
           storageGet(STORAGE_KEYS.onboardingDone),
           storageGet(STORAGE_KEYS.celebratedLevel),
           storageGet(STORAGE_KEYS.customFoods),
           storageGet(STORAGE_KEYS.accountBannerDismissed),
+          storageGet(STORAGE_KEYS.consent),
+          storageGet(STORAGE_KEYS.upsellsShown),
+          storageGet(STORAGE_KEYS.syncStateTimes),
+          storageGet(STORAGE_KEYS.syncTombstones),
+          storageGet(STORAGE_KEYS.syncedOwner),
         ]);
         if (cancelled) return;
         if (typeof sCelebrated === 'number') setCelebratedLevel(sCelebrated);
         if (sBannerDismissed === true) setAccountBannerDismissed(true);
+        if (sStateTimes && typeof sStateTimes === 'object') setStateTimes(sStateTimes);
+        if (sTombstones && typeof sTombstones === 'object') setTombstones(sTombstones);
+        if (typeof sSyncedOwner === 'string') setSyncedOwner(sSyncedOwner);
         // Register saved custom foods into FOODS so meals referencing them resolve everywhere.
         if (Array.isArray(sCustomFoods)) { sCustomFoods.forEach(registerCustomFood); setCustomFoods(sCustomFoods); }
 
@@ -6047,7 +6501,8 @@ export default function App() {
         if (typeof sPhase === 'string') setCurrentPhase(sPhase);
         if (sPhaseDate === null || typeof sPhaseDate === 'string') setPhaseStartDate(sPhaseDate);
         if (typeof sPremium === 'boolean') setIsPremium(sPremium);
-        if (sScan && typeof sScan === 'object' && typeof sScan.used === 'number') setScanUsage(sScan);
+        if (sConsent && typeof sConsent === 'object') setConsent(sConsent);
+        if (sUpsells && typeof sUpsells === 'object') setUpsellsShown(sUpsells);
         if (typeof sPeriod === 'boolean') setPeriodActive(sPeriod);
         // If onboarding was completed previously, jump straight to the main screen.
         if (sOnbDone === true) setScreen('main');
@@ -6068,13 +6523,17 @@ export default function App() {
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.log, log); }, [log, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.customFoods, customFoods); }, [customFoods, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.accountBannerDismissed, accountBannerDismissed); }, [accountBannerDismissed, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.syncStateTimes, stateTimes); }, [stateTimes, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.syncTombstones, tombstones); }, [tombstones, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.syncedOwner, syncedOwner); }, [syncedOwner, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.reintroProgress, reintroProgress); }, [reintroProgress, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.testHistory, testHistory); }, [testHistory, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.activeTest, activeTest); }, [activeTest, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.currentPhase, currentPhase); }, [currentPhase, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.phaseStartDate, phaseStartDate); }, [phaseStartDate, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.isPremium, isPremium); }, [isPremium, hydrated]);
-  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.scanUsage, scanUsage); }, [scanUsage, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.consent, consent); }, [consent, hydrated]);
+  useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.upsellsShown, upsellsShown); }, [upsellsShown, hydrated]);
   useEffect(() => { if (hydrated) storageSet(STORAGE_KEYS.periodActive, periodActive); }, [periodActive, hydrated]);
   // Mark onboarding as done when the screen moves to 'main' for the first time.
   useEffect(() => { if (hydrated && screen === 'main') storageSet(STORAGE_KEYS.onboardingDone, true); }, [screen, hydrated]);
@@ -6101,9 +6560,8 @@ export default function App() {
   // Principle: never gate safety. Food lookup, barcode, all logging, GutGuide,
   // and the complete elimination phase are free forever. Premium unlocks the
   // long-haul depth: full reintroduction, all recipes, full pattern history.
-  const FREE_RECIPE_LIMIT = 10;        // free users see 10 of 50+ recipes
+  const FREE_RECIPE_LIMIT = 10;        // free users see 10 of 50 recipes
   const FREE_REINTRO_CATEGORIES = 0;   // reintroduction is fully premium; paywall triggers at phase start
-  const PREMIUM_SCANS_PER_MONTH = 30;  // metered allowance for AI meal scanning
 
   const showToast = (msg) => { setToast(msg); AccessibilityInfo.announceForAccessibility(msg); setTimeout(() => setToast(null), 2500); };
   const dayCount = log.length === 0 ? 0 : Math.max(1, Math.floor((Date.now() - parseInt(log[0].id.slice(1).replace(/\D/g, ''))) / 86400000) + 1);
@@ -6114,6 +6572,46 @@ export default function App() {
   const logRef = useRef(log); logRef.current = log;
   const customFoodsRef = useRef(customFoods); customFoodsRef.current = customFoods;
   const userRef = useRef(user); userRef.current = user;
+  const hydratedRef = useRef(hydrated); hydratedRef.current = hydrated;
+  const stateTimesRef = useRef(stateTimes); stateTimesRef.current = stateTimes;
+  const tombstonesRef = useRef(tombstones); tombstonesRef.current = tombstones;
+  const syncedOwnerRef = useRef(syncedOwner); syncedOwnerRef.current = syncedOwner;
+  const syncedState = { profile, reintroProgress, testHistory, activeTest, currentPhase, phaseStartDate, periodActive, langPref, celebratedLevel, onboardingDone: screen === 'main', consent, upsellsShown };
+  const syncedStateRef = useRef(syncedState); syncedStateRef.current = syncedState;
+  const stateJson = (v) => JSON.stringify(v === undefined ? null : v);
+  // Applies a synced field that came from the cloud, with the same checks as loading from storage.
+  const STATE_SETTERS = {
+    profile: v => { if (v && typeof v === 'object') setProfile(v); },
+    reintroProgress: v => { if (v && typeof v === 'object') setReintroProgress(v); },
+    testHistory: v => { if (Array.isArray(v)) setTestHistory(v); },
+    activeTest: v => { if (v === null || (v && typeof v === 'object')) setActiveTest(v); },
+    currentPhase: v => { if (typeof v === 'string') setCurrentPhase(v); },
+    phaseStartDate: v => { if (v === null || typeof v === 'string') setPhaseStartDate(v); },
+    periodActive: v => { if (typeof v === 'boolean') setPeriodActive(v); },
+    langPref: v => { if (typeof v === 'string') setLangPref(v); },
+    celebratedLevel: v => { if (v === null || typeof v === 'number') setCelebratedLevel(v); },
+    onboardingDone: v => { if (v === true) setScreen('main'); },
+    consent: v => { if (v && typeof v === 'object') setConsent(v); },
+    upsellsShown: v => { if (v && typeof v === 'object') setUpsellsShown(v); },
+  };
+
+  // Stamp the time whenever a synced field changes on this phone, so sync can
+  // tell which side is newer. The first look after loading is not a change, and
+  // values applied from the cloud pre-set the snapshot so they aren't re-stamped.
+  const stateSnapRef = useRef({});
+  useEffect(() => {
+    if (!hydrated) return;
+    const snap = stateSnapRef.current;
+    const now = new Date().toISOString();
+    const stamped = {};
+    SYNCED_STATE_FIELDS.forEach(f => {
+      const json = stateJson(syncedState[f]);
+      if (!(f in snap)) { snap[f] = json; return; }
+      if (snap[f] === json) return;
+      snap[f] = json; stamped[f] = now;
+    });
+    if (Object.keys(stamped).length) setStateTimes(prev => Object.assign({}, prev, stamped));
+  }, [hydrated, profile, reintroProgress, testHistory, activeTest, currentPhase, phaseStartDate, periodActive, langPref, celebratedLevel, screen]);
 
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState(null); // ms timestamp of last successful sync
@@ -6136,19 +6634,49 @@ export default function App() {
   // Every syncable local record → a row for the `records` table. Log entries take
   // their updated_at from the entry timestamp (they don't store one locally yet);
   // custom foods already carry updatedAt. The full record is stored as `data` jsonb.
-  const collectLocalRows = (ownerId) => {
+  // Synced app-state fields are included once they've changed on this phone
+  // (skipState leaves them out, for a new phone's first sync where the cloud wins).
+  // Deletions go up as tombstones (deleted: true) so other phones drop them too.
+  const collectLocalRows = (ownerId, opts) => {
     const nowIso = new Date().toISOString();
     const rows = [];
     logRef.current.forEach(e => rows.push({ owner_id: ownerId, id: e.id, kind: 'log', data: e, updated_at: e.updatedAt || e.timestamp || nowIso, deleted: false }));
     customFoodsRef.current.forEach(f => rows.push({ owner_id: ownerId, id: f.id, kind: 'customFood', data: f, updated_at: f.updatedAt || f.createdAt || nowIso, deleted: false }));
+    if (!(opts && opts.skipState)) rows.push.apply(rows, collectStateRows(ownerId, SYNCED_STATE_FIELDS));
+    const tb = tombstonesRef.current;
+    Object.keys(tb).forEach(id => rows.push({ owner_id: ownerId, id, kind: tb[id].kind, data: {}, updated_at: tb[id].at, deleted: true }));
+    return rows;
+  };
+  const collectStateRows = (ownerId, fields) => {
+    const rows = [];
+    fields.forEach(f => {
+      const at = stateTimesRef.current[f];
+      if (at) rows.push({ owner_id: ownerId, id: 'state:' + f, kind: 'state', data: { v: syncedStateRef.current[f] === undefined ? null : syncedStateRef.current[f] }, updated_at: at, deleted: false });
+    });
     return rows;
   };
 
   // Merge remote rows into local state, last-write-wins by updated_at, honoring
   // tombstones. Additive: nothing local is dropped unless the server says deleted.
-  const mergeRemote = (remoteRows) => {
-    const logRows = remoteRows.filter(r => r.kind === 'log');
-    const foodRows = remoteRows.filter(r => r.kind === 'customFood');
+  // With preferRemote (a new phone's first sync), the cloud's app state wins.
+  const mergeRemote = (remoteRows, preferRemote) => {
+    // A record deleted here stays deleted, unless it was changed elsewhere after the deletion.
+    const tb = tombstonesRef.current;
+    const notDeletedHere = (r) => !tb[r.id] || tsMs(r.updated_at) > tsMs(tb[r.id].at);
+    const logRows = remoteRows.filter(r => r.kind === 'log' && notDeletedHere(r));
+    const foodRows = remoteRows.filter(r => r.kind === 'customFood' && notDeletedHere(r));
+    const stateRows = remoteRows.filter(r => r.kind === 'state' && !r.deleted);
+    const applied = {};
+    stateRows.forEach(r => {
+      const f = r.id.slice('state:'.length);
+      if (SYNCED_STATE_FIELDS.indexOf(f) < 0) return;
+      if (!preferRemote && tsMs(r.updated_at) <= tsMs(stateTimesRef.current[f])) return;
+      const v = r.data ? r.data.v : null;
+      stateSnapRef.current[f] = stateJson(v);
+      applied[f] = r.updated_at;
+      STATE_SETTERS[f](v);
+    });
+    if (Object.keys(applied).length) setStateTimes(prev => Object.assign({}, prev, applied));
     if (logRows.length) {
       setLog(prev => {
         const map = new Map(prev.map(e => [e.id, e]));
@@ -6178,18 +6706,45 @@ export default function App() {
   // Full two-way sync: push all local rows, then pull the user's rows and merge.
   // Failures are non-fatal — the app stays usable offline and the next trigger retries.
   const syncingRef = useRef(false);
+  const pendingSyncRef = useRef(null);
   const syncNow = async (ownerId) => {
     if (!ownerId || syncingRef.current) return;
+    // Wait until this phone's saved data has loaded, or we'd sync an empty app.
+    if (!hydratedRef.current) { pendingSyncRef.current = ownerId; return; }
     syncingRef.current = true; setSyncing(true);
     try {
-      const rows = collectLocalRows(ownerId);
+      // First sync of this account on this phone (e.g. a new phone): the cloud's
+      // plan, profile and results win over whatever this phone has, so don't push them first.
+      const preferRemote = syncedOwnerRef.current !== ownerId;
+      const rows = collectLocalRows(ownerId, { skipState: preferRemote });
       if (rows.length) {
         const { error: upErr } = await supabase.from('records').upsert(rows, { onConflict: 'owner_id,id' });
         if (upErr) throw upErr;
       }
       const { data, error: selErr } = await supabase.from('records').select('id,kind,data,updated_at,deleted').eq('owner_id', ownerId);
       if (selErr) throw selErr;
-      if (Array.isArray(data)) mergeRemote(data);
+      if (Array.isArray(data)) {
+        mergeRemote(data, preferRemote);
+        // Fields the cloud doesn't have yet: upload this phone's copy. Real data from
+        // before this field was synced has no change time yet, so stamp it now.
+        const inCloud = {};
+        data.forEach(r => { if (r.kind === 'state') inCloud[r.id.slice('state:'.length)] = true; });
+        const missing = SYNCED_STATE_FIELDS.filter(f => !inCloud[f]);
+        const stamp = {};
+        missing.forEach(f => {
+          if (!stateTimesRef.current[f] && stateJson(syncedStateRef.current[f]) !== SYNCED_STATE_DEFAULTS[f]) stamp[f] = new Date().toISOString();
+        });
+        if (Object.keys(stamp).length) {
+          stateTimesRef.current = Object.assign({}, stateTimesRef.current, stamp);
+          setStateTimes(prev => Object.assign({}, prev, stamp));
+        }
+        const missingRows = collectStateRows(ownerId, missing);
+        if (missingRows.length) {
+          const { error: upErr2 } = await supabase.from('records').upsert(missingRows, { onConflict: 'owner_id,id' });
+          if (upErr2) throw upErr2;
+        }
+      }
+      setSyncedOwner(ownerId);
       setLastSync(Date.now());
     } catch (e) {
       console.warn('[gutly] sync failed:', e && e.message);
@@ -6218,20 +6773,24 @@ export default function App() {
         showToast(t('auth_welcome_toast'));
         syncNow(sess.user.id);
       }
-      if (event === 'SIGNED_OUT') { backfilledRef.current = false; setLastSync(null); }
+      if (event === 'SIGNED_OUT') { backfilledRef.current = false; setLastSync(null); forgetUser().then(applyCustomerInfo); }
     });
     return () => { mounted = false; authSub.subscription.unsubscribe(); };
   }, []);
+
+  useEffect(() => {
+    if (hydrated && pendingSyncRef.current) { const id = pendingSyncRef.current; pendingSyncRef.current = null; syncNow(id); }
+  }, [hydrated]);
 
   // Push local changes up shortly after they happen (debounced), while signed in.
   useEffect(() => {
     if (!hydrated || !user) return;
     const id = setTimeout(() => {
-      const rows = collectLocalRows(user.id);
+      const rows = collectLocalRows(user.id, { skipState: syncedOwnerRef.current !== user.id });
       if (rows.length) supabase.from('records').upsert(rows, { onConflict: 'owner_id,id' }).then(({ error }) => { if (error) console.warn('[gutly] push failed:', error.message); });
     }, 1500);
     return () => clearTimeout(id);
-  }, [log, customFoods, user, hydrated]);
+  }, [log, customFoods, stateTimes, tombstones, user, hydrated]);
 
   // Pull fresh data when the app returns to the foreground (catches edits from another device).
   useEffect(() => {
@@ -6239,7 +6798,168 @@ export default function App() {
     return () => sub.remove();
   }, []);
 
+  // --- Premium entitlement (RevenueCat) -------------------------------------------
+  // Start the store once, apply whatever it reports, then keep listening: renewals,
+  // expiry, refunds and purchases made on the user's other devices all arrive here.
+  // Runs again when the signed-in user changes, so a returning user's purchases are
+  // attached to their account and not left on an anonymous store id. The listener is
+  // registered once and lives as long as the app — App is the root, mounted once.
+  const storeListeningRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    (async () => {
+      const info = await configureStore(user ? user.id : null);
+      if (cancelled) return;
+      applyCustomerInfo(info);
+      if (info && !storeListeningRef.current) {
+        storeListeningRef.current = true;
+        onCustomerInfo(applyCustomerInfo);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [hydrated, user && user.id]);
+
+  // A subscription can lapse while the app sits in the background, so re-check on return.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshCustomerInfo().then(applyCustomerInfo); });
+    return () => sub.remove();
+  }, []);
+
+  // --- Finishing a password reset -------------------------------------------------
+  // The mail's link comes back to the app (scheme 'gutly', or exp:// in Expo Go) with
+  // either tokens in the fragment or a PKCE code in the query. We turn that into a
+  // session and then ask for the new password. Without this the link only opens a web
+  // page and the password can never be changed from the phone at all.
+  const handleRecoveryUrl = async (url) => {
+    if (!url || url.indexOf('reset') < 0) return;
+    const parse = (part): any => {
+      const out: any = {};
+      (part || '').split('&').forEach(kv => {
+        const i = kv.indexOf('=');
+        if (i > 0) out[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+      });
+      return out;
+    };
+    const frag = url.indexOf('#') >= 0 ? parse(url.slice(url.indexOf('#') + 1)) : {};
+    const query = url.indexOf('?') >= 0 ? parse(url.slice(url.indexOf('?') + 1).split('#')[0]) : {};
+    try {
+      if (frag.access_token && frag.refresh_token) {
+        const { error } = await supabase.auth.setSession({ access_token: frag.access_token, refresh_token: frag.refresh_token });
+        if (error) throw error;
+      } else if (query.code) {
+        const { error } = await supabase.auth.exchangeCodeForSession(query.code);
+        if (error) throw error;
+      } else {
+        return;   // a 'reset' link with nothing usable in it
+      }
+      setModal({ type: 'account', mode: 'newpw' });
+    } catch (e) {
+      console.warn('[gutly] recovery link failed:', e && e.message);
+      showToast(t('auth_err_link'));
+    }
+  };
+  useEffect(() => {
+    if (!hydrated) return;
+    Linking.getInitialURL().then(handleRecoveryUrl).catch(() => {});
+    const sub = Linking.addEventListener('url', (e) => handleRecoveryUrl(e && e.url));
+    return () => sub.remove();
+  }, [hydrated]);
+
+  // Explicit consent to process health data. Stored as a record, not a flag, so there is
+  // an auditable answer to "what did this person agree to, and when" — and it is sync-ready
+  // (stable id, timestamps, ownerId slot) like every other new record.
+  const grantConsent = () => setConsent({
+    id: uid('cns'),
+    version: CONSENT_VERSION,
+    grantedAt: new Date().toISOString(),
+    lang,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ownerId: user ? user.id : null,
+  });
+
+  // Withdrawing consent has to stop the processing, so it wipes the data it covered:
+  // resetApp clears this phone and signs out, and a signed-in account is deleted outright.
+  const withdrawConsent = async () => {
+    if (user) { await deleteAccount(); return; }
+    await resetApp();
+    showToast(t('consent_withdrawn'));
+  };
+
+  // --- Offering Premium at a good moment ------------------------------------------
+  // The paywall used to appear only as a locked door. These three offers come after
+  // something was achieved instead, which is both kinder and more honest about what
+  // Premium is for. Every condition in UPSELL_* is checked here, in one place.
+  const upsellThisSessionRef = useRef(false);
+  const hadFlareToday = () => {
+    const today = new Date().toDateString();
+    return logRef.current.some(e => e.type === 'symptom' && e.intensity >= UPSELL_FLARE_INTENSITY
+      && e.timestamp && new Date(e.timestamp).toDateString() === today);
+  };
+  const maybeUpsell = (milestone) => {
+    if (isPremium || !hydrated) return;
+    if (screen !== 'main' || modal) return;          // never on top of something else
+    if (upsellsShown[milestone]) return;             // this milestone has had its turn
+    if (upsellThisSessionRef.current) return;        // one per session, at most
+    const times = Object.keys(upsellsShown).map(k => Date.parse(upsellsShown[k])).filter(n => !isNaN(n));
+    if (times.length >= UPSELL_MAX) return;          // the whole budget is spent
+    const last = times.length ? Math.max.apply(null, times) : 0;
+    if (last && Date.now() - last < UPSELL_GAP_DAYS * 86400000) return;
+    if (hadFlareToday()) return;                     // not while they feel terrible
+    upsellThisSessionRef.current = true;
+    setUpsellsShown(prev => Object.assign({}, prev, { [milestone]: new Date().toISOString() }));
+    setModal({ type: 'paywall', reason: milestone });
+  };
+
+  // Dev-only: clear what has been offered, so a trigger can be watched more than once
+  // without wiping real data the way "Start over" does.
+  const resetUpsells = () => {
+    upsellThisSessionRef.current = false;
+    setUpsellsShown({});
+    showToast('Upsell history cleared');
+  };
+
+  // 1. Four weeks of elimination behind them — the hardest thing the app asks for,
+  // and the point where reintroduction is the obvious next step (same threshold the
+  // plan widget uses for "ready for reintroduction").
+  useEffect(() => {
+    if (currentPhase !== 'elimination' || !phaseStartDate) return;
+    const daysSince = Math.floor((Date.now() - new Date(phaseStartDate).getTime()) / 86400000);
+    if (Math.floor(daysSince / 7) + 1 >= 4) maybeUpsell('elimDone');
+  }, [currentPhase, phaseStartDate, hydrated, screen, modal, isPremium, upsellsShown]);
+
+  // 2. The first pattern the app finds for them: the proof that logging was worth it.
+  // Only patterns that tell them something they did not already know. A 'good'
+  // pattern ("carrots look fine so far") needs nothing but the same food three times
+  // in two weeks, so counting those would fire this offer on about day three, with
+  // "you just found your first pattern" about a carrot. 'watch' and 'maybe' are real
+  // findings: a food, sleep, stress or timing link they would not have spotted.
+  const patternCount = useMemo(
+    () => detectPatterns(log, lang, 14).filter(p => p.severity !== 'good').length,
+    [log, lang]
+  );
+  useEffect(() => {
+    if (patternCount > 0) maybeUpsell('pattern');
+  }, [patternCount, hydrated, screen, modal, isPremium, upsellsShown]);
+
+  // Apple requires a way to re-apply a subscription the store account already paid for.
+  const restorePurchase = async () => {
+    const res = await restorePremium();
+    if (res.premium) { applyCustomerInfo(res.info); showToast(t('toast_welcome_premium')); return; }
+    showToast(res.ok ? t('paywall_restore_none') : t('paywall_restore_failed'));
+  };
+
   const signOut = async () => { await supabase.auth.signOut(); showToast(t('auth_signed_out')); };
+
+  // GDPR right to erasure: deletes the account on the server (its records go with it,
+  // see delete_my_account in supabase_schema.sql), then wipes this phone.
+  const deleteAccount = async () => {
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) { console.warn('[gutly] delete account failed:', error.message); showToast(t('account_delete_failed')); return; }
+    await resetApp();
+    showToast(t('account_deleted'));
+  };
 
   // Wipe all persisted data and return to onboarding — a fresh start.
   const resetApp = async () => {
@@ -6252,13 +6972,25 @@ export default function App() {
     setTestHistory([]);
     setCurrentPhase('not_started');
     setPhaseStartDate(null);
+    // Consent covers the data that was just wiped, so it goes too: a fresh start asks
+    // again. Without this the persist effect would write the old record straight back,
+    // and withdrawing consent would not actually withdraw it.
+    setConsent(null);
+    // Premium is not this phone's data — it belongs to the store account. Drop the
+    // cached flag, then let the store say whether this person is still subscribed.
     setIsPremium(false);
+    setCustomerInfo(null);
+    refreshCustomerInfo().then(applyCustomerInfo);
     setPeriodActive(false);
     setOnbStep(0);
     setModal(null);
     setTab('home');
     setCelebratedLevel(null);
     setLevelUp(null);
+    setStateTimes({});
+    setTombstones({});
+    setSyncedOwner(null);
+    stateSnapRef.current = {};
     setScreen('onboarding');
   };
 
@@ -6323,11 +7055,13 @@ export default function App() {
   };
 
   const updateLogEntry = (id, updates) => {
-    setLog(log.map(e => e.id === id ? Object.assign({}, e, updates) : e));
+    setLog(log.map(e => e.id === id ? Object.assign({}, e, updates, { updatedAt: new Date().toISOString() }) : e));
     showToast(t('toast_updated'));
   };
+  const addTombstone = (id, kind) => setTombstones(prev => Object.assign({}, prev, { [id]: { kind, at: new Date().toISOString() } }));
   const deleteLogEntry = (id) => {
     setLog(log.filter(e => e.id !== id));
+    addTombstone(id, 'log');
     showToast(t('toast_deleted'));
   };
 
@@ -6365,23 +7099,6 @@ export default function App() {
     showToast(t('toast_test_cancelled'));
   };
 
-  // Scans remaining this month, auto-resetting when the calendar month changes.
-  const currentMonth = new Date().toISOString().slice(0, 7);
-  const scansUsedThisMonth = scanUsage.month === currentMonth ? scanUsage.used : 0;
-  const scansRemaining = Math.max(0, PREMIUM_SCANS_PER_MONTH - scansUsedThisMonth);
-
-  const openAIScan = () => {
-    if (!isPremium) { setModal({ type: 'paywall', reason: 'scan' }); return; }
-    if (scansRemaining <= 0) { setModal('scanLimit'); return; }
-    setModal('aiscan');
-  };
-
-  const recordScanUsed = () => {
-    setScanUsage(prev => prev.month === currentMonth
-      ? { month: currentMonth, used: prev.used + 1 }
-      : { month: currentMonth, used: 1 });
-  };
-
 
   const onAddCustomFood = (food) => { registerCustomFood(food); setCustomFoods(prev => prev.concat([food])); };
   const updateCustomFood = (id, patch) => {
@@ -6391,6 +7108,7 @@ export default function App() {
   const deleteCustomFood = (id) => {
     const i = FOODS.findIndex(f => f.id === id); if (i >= 0) FOODS.splice(i, 1);
     setCustomFoods(prev => prev.filter(f => f.id !== id));
+    addTombstone(id, 'customFood');
   };
 
   const onMealSave = (items, when, mealType, dishes) => {
@@ -6429,6 +7147,8 @@ export default function App() {
   const planScreenEl = useMemo(() => (
     <PlanScreen profile={profile} reintroProgress={reintroProgress} periodActive={periodActive} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onStartElimination={startElimination} onStartReintroduction={startReintroduction} activeTest={activeTest} onLogReintroDay={logReintroDay} onCancelTest={cancelActiveTest} onPickTestCategory={(catId) => setModal({ type: 'startTest', categoryId: catId })} nextAction={nextAction} isPremium={isPremium} freeReintroLimit={FREE_REINTRO_CATEGORIES} onUpsell={() => setModal({ type: 'paywall', reason: 'reintro' })} t={t} />
   ), [profile, reintroProgress, periodActive, currentPhase, phaseStartDate, activeTest, nextAction, isPremium, t]);
+  _crashScreen = screen === 'main' ? tab : screen;   // for a crash report, if it comes to that
+
   const chatScreenEl = useMemo(() => <GutGuideScreen t={t} lang={lang} />, [t, lang]);
 
   // Block initial render until persisted state has loaded. Without this, a
@@ -6437,8 +7157,27 @@ export default function App() {
     return <SplashScreen t={t} />;
   }
 
+  if (screen === 'onboarding' && !user && !welcomeDismissed) {
+    // After sign-in the welcome screen gives way: an existing account's cloud
+    // state skips onboarding, and a new one continues into it.
+    return <SafeAreaProvider style={{ flex: 1 }}>
+    <AuthModal visible={modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
+    <WelcomeScreen t={t} onCreate={() => setModal({ type: 'account', mode: 'auth' })} onSkip={() => setWelcomeDismissed(true)} />
+    </SafeAreaProvider>;
+  }
+
+  // Nothing health-related may be asked or shown before explicit consent exists.
+  // This also catches an install whose data predates this screen.
+  if (!consent) {
+    return <ConsentScreen lang={lang} t={t} onAccept={grantConsent} />;
+  }
+
   if (screen === 'onboarding') {
-    return <OnboardingScreen step={onbStep} setStep={setOnbStep} profile={profile} setProfile={setProfile} t={t} onComplete={() => {
+    // On a new phone, signing in here restores the account's plan and data
+    // (the first sync takes the cloud's state, which skips the rest of onboarding).
+    return <SafeAreaProvider style={{ flex: 1 }}>
+    <AuthModal visible={modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
+    <OnboardingScreen step={onbStep} setStep={setOnbStep} profile={profile} setProfile={setProfile} t={t} onBack={user ? null : () => setWelcomeDismissed(false)} onComplete={() => {
       if (profile.phase === 'elimination' && currentPhase === 'not_started') {
         setCurrentPhase('elimination');
         setPhaseStartDate(new Date().toISOString());
@@ -6447,8 +7186,9 @@ export default function App() {
         setPhaseStartDate(new Date().toISOString());
       }
       setScreen('main');
-      showToast(`Welcome, ${profile.name || 'friend'} 🌱`);
-    }} />;
+      showToast(profile.name ? t('onb_welcome_toast', { name: profile.name }) : t('onb_welcome_toast_noname'));
+    }} />
+    </SafeAreaProvider>;
   }
 
   // Latch each heavy tab as "mounted" on first visit, then keep it alive (just hidden) so
@@ -6460,7 +7200,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
     <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
+      <StatusBar barStyle="dark-content" />
       {/* Home is the default tab so it's always mounted; the others mount lazily on first visit
           and then stay alive (hidden) so switching back is instant. Each is a memoized element,
           so tapping a tab doesn't re-render the hidden screens. */}
@@ -6473,7 +7213,7 @@ export default function App() {
       <TabBar current={tab} setTab={setTab} onPlusPress={() => setModal('logChooser')} t={t} />
 
       <LogTypeChooserModal visible={modal === 'logChooser'} onClose={() => setModal(null)} onPick={(type) => setModal(type)} t={t} />
-      <MealModal visible={modal === 'meal'} onClose={() => setModal(null)} onBarcode={() => setModal('barcode')} onAIScan={openAIScan} onSave={onMealSave} onAddCustomFood={onAddCustomFood} profile={profile} isPremium={isPremium} scansRemaining={scansRemaining} log={log} reintroProgress={reintroProgress} lang={lang} t={t} />
+      <MealModal visible={modal === 'meal'} onClose={() => setModal(null)} onBarcode={() => setModal('barcode')} onSave={onMealSave} onAddCustomFood={onAddCustomFood} profile={profile} log={log} reintroProgress={reintroProgress} lang={lang} t={t} />
       <SymptomModal visible={modal === 'symptom'} onClose={() => setModal(null)} onSave={(symptom, intensity, when) => { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 's' + Date.now(), type: 'symptom', time, symptom, intensity, timestamp: when.toISOString() }])); setModal(null); setFeedback(logFeedback('symptom', intensity, t)); }} t={t} />
       <SleepModal visible={modal === 'sleep'} onClose={() => setModal(null)} onSave={(hours, when) => { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'sl' + Date.now(), type: 'sleep', time, hours, timestamp: when.toISOString() }])); setModal(null); setFeedback(logFeedback('sleep', hours, t)); }} t={t} />
       <StressModal visible={modal === 'stress'} onClose={() => setModal(null)} onSave={(level, when) => { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'st' + Date.now(), type: 'stress', time, level, timestamp: when.toISOString() }])); setModal(null); setFeedback(logFeedback('stress', level, t)); }} t={t} />
@@ -6485,10 +7225,8 @@ export default function App() {
         setFeedback(reachedGoal ? { mood: 'good', art: 'water', emoji: '🎉', title: t('lf_water_goal_title'), message: t('lf_water_goal_msg', { goal: WATER_GOAL, liters: WATER_GOAL_LITERS }) } : logFeedback('water', glasses, t));
       }} t={t} />
       <BarcodeModal visible={modal === 'barcode'} onClose={() => setModal(null)} onComplete={(p, when) => { setModal(null); if (p && when) { const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`; setLog(log.concat([{ id: 'b' + Date.now(), type: 'meal', time, items: [], productName: p.name, productRisk: p.risk, timestamp: when.toISOString() }])); showToast(t('toast_product_logged', { name: p.name })); } }} lang={lang} t={t} />
-      <AIScanModal visible={modal === 'aiscan'} onClose={() => setModal(null)} scansRemaining={scansRemaining} onComplete={() => { recordScanUsed(); setModal(null); showToast(t('toast_ai_logged')); }} />
-      <ScanLimitModal visible={modal === 'scanLimit'} onClose={() => setModal(null)} allowance={PREMIUM_SCANS_PER_MONTH} t={t} />
-      <PaywallModal visible={modal === 'paywall' || modal?.type === 'paywall'} reason={modal?.reason} onClose={() => setModal(null)} t={t} onUpgrade={() => { setIsPremium(true); setModal(null); showToast(t('toast_welcome_premium')); if (!user) setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 500); }} />
-      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
+      <PaywallModal visible={modal === 'paywall' || modal?.type === 'paywall'} reason={modal?.reason} onClose={() => setModal(null)} lang={lang} t={t} onPremium={(info) => { applyCustomerInfo(info); setModal(null); showToast(t('toast_welcome_premium')); if (!user) setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 500); }} />
+      <SettingsModal visible={modal === 'settings'} onClose={() => setModal(null)} currentPhase={currentPhase} phaseStartDate={phaseStartDate} onOverride={overridePhaseWeek} profile={profile} setProfile={setProfile} isPremium={isPremium} onUpgrade={() => setModal({ type: 'paywall', reason: null })} onExport={() => { if (isPremium) setModal('export'); else setModal({ type: 'paywall', reason: 'export' }); }} langPref={langPref} setLangPref={setLangPref} onResetApp={() => { setModal(null); resetApp(); }} onSeedDemo={seedDemo} onResetUpsells={resetUpsells} onTogglePremium={() => setIsPremium(p => !p)} onPreviewLevelUp={(opts) => { setModal(null); setTimeout(() => setLevelUp(opts), 350); }} customFoods={customFoods} onUpdateCustomFood={updateCustomFood} onDeleteCustomFood={deleteCustomFood} user={user} onOpenAccount={(mode) => { setModal(null); setTimeout(() => setModal({ type: 'account', mode }), 250); }} onSignOut={signOut} onDeleteAccount={() => { setModal(null); deleteAccount(); }} onRestore={restorePurchase} manageUrl={managementURL(customerInfo)} consent={consent} onWithdrawConsent={() => { setModal(null); withdrawConsent(); }} lang={lang} syncing={syncing} lastSync={lastSync} onSync={() => user && syncNow(user.id)} t={t} />
       <AuthModal visible={modal === 'account' || modal?.type === 'account'} initialMode={modal && modal.mode} onClose={() => setModal(null)} user={user} onSignOut={signOut} t={t} />
       <EditEntryModal visible={modal?.type === 'edit'} entry={modal?.entry} onClose={() => setModal(null)} onUpdate={updateLogEntry} onDelete={deleteLogEntry} onLogAgain={(e) => onMealSave(e.items, new Date(), e.mealType, e.mealDishes)} lang={lang} t={t} />
       <HistoryModal visible={modal === 'history'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} onEditEntry={(entry) => setModal({ type: 'edit', entry })} lang={lang} t={t} />
@@ -6506,7 +7244,7 @@ export default function App() {
       }} t={t} />
       <ColonyModal visible={modal === 'colony'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} t={t} />
       <ProgressModal visible={modal === 'progress'} onClose={() => setModal(null)} log={log} reintroProgress={reintroProgress} symptomFreeCount={Math.max(0, dayCount - new Set(log.filter(e => e.type === 'symptom').map(sx => (sx.timestamp || '').slice(0, 10))).size)} t={t} />
-      <LevelUpCelebration visible={levelUp != null} level={levelUp?.level} complete={levelUp?.complete} onClose={() => setLevelUp(null)} signedIn={!!user} onOpenAccount={() => { setLevelUp(null); setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 300); }} t={t} />
+      <LevelUpCelebration visible={levelUp != null} level={levelUp?.level} complete={levelUp?.complete} onClose={() => { const lv = levelUp && levelUp.level; if (lv >= 5) setTimeout(() => maybeUpsell('level'), 500); setLevelUp(null); }} signedIn={!!user} onOpenAccount={() => { setLevelUp(null); setTimeout(() => setModal({ type: 'account', mode: 'signup' }), 300); }} t={t} />
       <LogFeedbackModal feedback={feedback} onClose={() => setFeedback(null)} t={t} />
 
       {toast && <View style={s.toast} accessibilityLiveRegion="assertive"><Text style={s.toastText}>{toast}</Text></View>}
@@ -6584,9 +7322,64 @@ function SafetyStep({ profile, setProfile, t }) {
   );
 }
 
-function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, t }) {
+// The explicit consent gate (GDPR Art. 9(2)(a)). It comes before the first health
+// question, and before the main tabs for anyone whose data predates this screen.
+// The box starts unticked and Continue stays disabled until it is ticked: consent has
+// to be an action the person takes, never a default they fail to notice.
+function ConsentScreen({ onAccept, lang, t }) {
+  const [agreed, setAgreed] = useState(false);
+  const points = [
+    { icon: '📓', body: t('consent_point_what') },
+    { icon: '📱', body: t('consent_point_local') },
+    { icon: '🔒', body: t('consent_point_never') },
+    { icon: '🗑️', body: t('consent_point_undo') },
+  ];
+  return (
+    <SafeAreaProvider>
+    <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="dark-content" />
+      <View style={{ flex: 1, padding: 20 }}>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+          <View style={{ alignItems: 'center', marginBottom: 18 }}>
+            <Flora size={100} mood="good" />
+          </View>
+          <Text style={{ fontSize: 26, fontWeight: '700', letterSpacing: -0.5, marginBottom: 8 }}>{t('consent_title')}</Text>
+          <Text style={{ fontSize: 14, color: '#6b7a6b', marginBottom: 20, lineHeight: 20 }}>{t('consent_sub')}</Text>
+
+          <Surface elevation={1} primaryColor={THEME.primary} style={{ backgroundColor: THEME.card, borderRadius: THEME.rCard, padding: 16 }}>
+            {points.map((row, i) => (
+              <View key={i} style={{ flexDirection: 'row', gap: 10, marginBottom: i === points.length - 1 ? 0 : 12 }}>
+                <Text importantForAccessibility="no" style={{ fontSize: 18 }}>{row.icon}</Text>
+                <Text style={{ flex: 1, fontSize: 14, color: '#5e7060', lineHeight: 21 }}>{row.body}</Text>
+              </View>
+            ))}
+          </Surface>
+
+          <TouchableOpacity onPress={() => Linking.openURL(legalUrl('privacy', lang)).catch(() => {})} accessibilityRole="link" style={{ paddingVertical: 12 }}>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#2d6a2d', textDecorationLine: 'underline' }}>{t('consent_read_policy')}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => setAgreed(a => !a)} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} accessibilityLabel={t('consent_checkbox')} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: 'white', borderWidth: 1.5, borderColor: agreed ? '#4e7d4e' : '#c4cec4', borderRadius: 16, padding: 16 }}>
+            <View importantForAccessibility="no" style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: agreed ? '#4e7d4e' : '#7a8a7a', backgroundColor: agreed ? '#4e7d4e' : 'white', alignItems: 'center', justifyContent: 'center' }}>
+              {agreed && <CheckIcon color="white" size={14} />}
+            </View>
+            <Text importantForAccessibility="no" style={{ flex: 1, fontSize: 14, color: THEME.ink, lineHeight: 20 }}>{t('consent_checkbox')}</Text>
+          </TouchableOpacity>
+          <View style={{ height: 8 }} />
+        </ScrollView>
+        <TouchableOpacity onPress={onAccept} disabled={!agreed} accessibilityRole="button" accessibilityState={{ disabled: !agreed }} style={[s.btnPrimary, !agreed && { backgroundColor: '#c0d0c0' }]}>
+          <Text style={s.btnPrimaryText}>{t('continue')}</Text>
+        </TouchableOpacity>
+        <Text style={{ fontSize: 11, color: '#647264', textAlign: 'center', marginTop: 10, lineHeight: 16 }}>{t('consent_footnote')}</Text>
+      </View>
+    </SafeAreaViewSC>
+    </SafeAreaProvider>
+  );
+}
+
+function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, onBack, t }) {
   const steps = [
-    { type: 'text', q: "What's your name?", sub: 'Just your first name is fine.', key: 'name', placeholder: 'Your name' },
+    { type: 'text', q: t('onb_name_q'), sub: t('onb_name_sub'), key: 'name', placeholder: t('onb_name_ph') },
     { type: 'info', key: '_ibs_info', q: t('onb_ibs_q'), floraMood: 'soso',
       cards: [
         { icon: '🫶', title: t('onb_ibs_card1_title'), body: t('onb_ibs_card1_body') },
@@ -6594,7 +7387,7 @@ function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, t })
         { icon: '💡', title: t('onb_ibs_card3_title'), body: t('onb_ibs_card3_body') },
       ],
     },
-    { type: 'safety', q: 'Before we begin', sub: 'A quick health check — this matters.', key: 'safetyAck' },
+    { type: 'safety', q: t('onb_safety_q'), sub: t('onb_safety_sub'), key: 'safetyAck' },
     { type: 'choice', q: t('onb_menstruate_q'), sub: t('onb_menstruate_sub'), key: 'menstruates', opts: [
       { id: 'yes', icon: '🩸', label: t('onb_menstruate_yes') },
       { id: 'no', icon: '🚫', label: t('onb_menstruate_no') },
@@ -6663,12 +7456,12 @@ function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, t })
   return (
     <SafeAreaProvider>
     <SafeAreaViewSC style={s.root} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={{ flex: 1, padding: 20 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 6 }}>
         <View style={{ width: 32, height: 32, justifyContent: 'center', marginLeft: -4 }}>
-          {step > 0 && (
-            <TouchableOpacity onPress={() => setStep(step - 1)} accessibilityRole="button" accessibilityLabel={t('back')} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+          {(step > 0 || onBack) && (
+            <TouchableOpacity onPress={() => (step > 0 ? setStep(step - 1) : onBack())} accessibilityRole="button" accessibilityLabel={t('back')} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
               <IconArrowLeft size={24} color={THEME.ink} />
             </TouchableOpacity>
           )}
@@ -6734,6 +7527,28 @@ function OnboardingScreen({ step, setStep, profile, setProfile, onComplete, t })
     </SafeAreaViewSC>
     </SafeAreaProvider>
   );
+}
+
+// The doctor summary as a printable page. It wraps the very text shown in the preview,
+// so the PDF cannot say something different from what the user read before sending it.
+// Escaping matters here: a food note containing < or & would otherwise break the page.
+function doctorReportHtml(report, title) {
+  const esc = (v) => String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { margin: 20mm 16mm; }
+  body { font: 11pt/1.5 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1f2a1f; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; letter-spacing: -0.2pt; }
+  .sub { color: #5a6a5a; font-size: 9.5pt; margin: 0 0 8mm; }
+  pre { white-space: pre-wrap; word-wrap: break-word; font: 10pt/1.55 "SFMono-Regular", Menlo, Consolas, monospace; margin: 0; }
+</style></head>
+<body>
+  <h1>${esc(title)}</h1>
+  <p class="sub">GutBloom · ${esc(new Date().toLocaleDateString())}</p>
+  <pre>${esc(report)}</pre>
+</body></html>`;
 }
 
 // Rounded risk badge (Low / Moderate / High) — the recurring food-risk chip
@@ -8565,7 +9380,7 @@ function BulbIcon({ size = 24, color = THEME.amberText }) {
   return <TablerIcon size={size} color={color} paths={['M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7', 'M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3', 'M9.7 17l4.6 0']} />;
 }
 
-// Reusable shimmer placeholder for genuinely-async content (barcode lookup, AI scan, and
+// Reusable shimmer placeholder for genuinely-async content (barcode lookup, store prices, and
 // future remote fetches). Pulses its opacity; honours the OS "Reduce Motion" setting.
 function Skeleton({ width = '100%', height = 14, radius = 8, style }) {
   const pulse = useRef(new Animated.Value(0.5)).current;
@@ -8962,92 +9777,8 @@ function BarcodeModal({ visible, onClose, onComplete, lang, t }) {
   );
 }
 
-function AIScanModal({ visible, onClose, onComplete, scansRemaining }) {
-  const [permission, requestPermission] = useCameraPermissions();
-  const [stage, setStage] = useState('camera');
-  // Reset to the camera whenever the modal closes, so reopening never shows the old result.
-  useEffect(() => { if (!visible) setStage('camera'); }, [visible]);
-  const capture = async () => { setStage('analyzing'); await new Promise(r => setTimeout(r, 2000)); setStage('result'); };
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaViewSC style={{ flex: 1, backgroundColor: 'black' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}>
-          <TouchableOpacity onPress={() => { onClose(); setStage('camera'); }} accessibilityRole="button" accessibilityLabel={tG('close')} style={s.modalCloseBtn}><XIcon size={24} color="#ffffff" /></TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: 'white', fontSize: 17, fontWeight: '600' }}>AI scan meal</Text>
-            {typeof scansRemaining === 'number' && <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>{scansRemaining} scans left this month</Text>}
-          </View>
-        </View>
-        {stage === 'camera' && (permission?.granted ? (
-          <CameraView style={{ flex: 1 }} facing="back">
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 40 }}>
-              <View style={{ backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, marginBottom: 16, marginHorizontal: 30 }}>
-                <Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 12, textAlign: 'center', lineHeight: 17 }}>
-                  Beta: AI recognition is still in development. For now it gives a rough guess — always check the result.
-                </Text>
-              </View>
-              <TouchableOpacity onPress={capture} accessibilityRole="button" accessibilityLabel={tG('a11y_take_photo')} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#d4a040', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 26 }}>✨</Text></View>
-              </TouchableOpacity>
-            </View>
-          </CameraView>
-        ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}>
-            <Text style={{ color: 'white', fontSize: 18, marginBottom: 20 }}>Camera permission needed</Text>
-            <TouchableOpacity style={s.btnPrimary} onPress={requestPermission}><Text style={s.btnPrimaryText}>Allow</Text></TouchableOpacity>
-          </View>
-        ))}
-        {stage === 'analyzing' && <ScanResultSkeleton label="Analyzing…" />}
-        {stage === 'result' && (
-          <ScrollView style={{ flex: 1, backgroundColor: '#fafbfa' }}>
-            <View style={{ padding: 24 }}>
-              <View style={{ backgroundColor: '#fffbf0', borderWidth: 1, borderColor: '#f0e0b0', borderRadius: 12, padding: 12, marginBottom: 16 }}>
-                <Text style={{ fontSize: 12, color: '#7a6a3a', lineHeight: 17 }}>
-                  Beta feature — this is a rough estimate, not a verified identification. AI cannot see onion or garlic blended into a sauce. Always sanity-check before relying on it.
-                </Text>
-              </View>
-              <Text style={{ fontSize: 13, color: '#647264', fontWeight: '600' }}>BEST GUESS</Text>
-              <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 2 }}>Pasta with tomato sauce</Text>
-              <View style={{ marginTop: 16, padding: 20, borderRadius: 20, backgroundColor: '#d4a040' }}>
-                <Text style={{ color: 'white', fontSize: 11, fontWeight: '600' }}>ESTIMATED FODMAP</Text>
-                <Text style={{ color: 'white', fontSize: 24, fontWeight: '700', marginTop: 4 }}>Moderate</Text>
-                <Text style={{ color: 'white', fontSize: 13, marginTop: 8, lineHeight: 19 }}>Watch for hidden onion or garlic — the most common reason a pasta dish triggers symptoms.</Text>
-              </View>
-              <TouchableOpacity style={[s.btnPrimary, { marginTop: 16 }]} onPress={() => { onComplete(true); setStage('camera'); }}>
-                <Text style={s.btnPrimaryText}>Log meal</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        )}
-      </SafeAreaViewSC>
-    </Modal>
-  );
-}
-
-function ScanLimitModal({ visible, onClose, allowance, t }) {
-  return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: 30 }}>
-        <Surface accessibilityViewIsModal elevation={3} primaryColor={THEME.primary} style={{ backgroundColor: THEME.card, borderRadius: 20, padding: 24, width: '100%' }}>
-          <Text style={{ fontSize: 40, textAlign: 'center' }}>✨</Text>
-          <Text style={{ fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 10 }}>{t('scan_limit_title')}</Text>
-          <Text style={{ fontSize: 13, color: '#6b7a6b', textAlign: 'center', marginTop: 8, lineHeight: 19 }}>
-            {t('scan_limit_body', { n: allowance })}
-          </Text>
-          <TouchableOpacity style={[s.btnPrimary, { marginTop: 18 }]} onPress={onClose}>
-            <Text style={s.btnPrimaryText}>{t('gotIt')}</Text>
-          </TouchableOpacity>
-        </Surface>
-      </View>
-    </Modal>
-  );
-}
-
-function MealModal({ visible, onClose, onSave, onBarcode, onAIScan, onAddCustomFood, profile, isPremium, scansRemaining, log, reintroProgress, lang, t }) {
+function MealModal({ visible, onClose, onSave, onBarcode, onAddCustomFood, profile, log, reintroProgress, lang, t }) {
   const [search, setSearch] = useState('');
-  const [aiText, setAiText] = useState('');
-  const [aiParsing, setAiParsing] = useState(false);
-  const [aiSuggestions, setAiSuggestions] = useState(null);
   const [selected, setSelected] = useState([]);
   const [when, setWhen] = useState(new Date());
   const [mealType, setMealType] = useState(null); // null = follow the time-of-day default
@@ -9129,23 +9860,7 @@ function MealModal({ visible, onClose, onSave, onBarcode, onAIScan, onAddCustomF
     .filter(Boolean)
     .slice(0, 2);
 
-  const runAIParse = async () => {
-    if (!aiText.trim()) return;
-    setAiParsing(true);
-    setAiSuggestions(null);
-    const result = await parseMealWithAI(aiText);
-    setAiSuggestions(result);
-    setAiParsing(false);
-  };
-  const acceptAISuggestions = () => {
-    const newItems = aiSuggestions.map(f => makeMealItem(f.id));
-    const merged = selected.slice();
-    newItems.forEach(it => { if (!merged.find(x => x.foodId === it.foodId)) merged.push(it); });
-    setSelected(merged);
-    setAiSuggestions(null);
-    setAiText('');
-  };
-  const reset = () => { setSelected([]); setSearch(''); setAiText(''); setAiSuggestions(null); setWhen(new Date()); setMealType(null); setEditingId(null); };
+  const reset = () => { setSelected([]); setSearch(''); setWhen(new Date()); setMealType(null); setEditingId(null); };
   // Closing the builder (✕ or hardware back) throws the meal away — so confirm first when
   // there's anything selected. An empty builder just closes, no prompt.
   const attemptClose = () => {
@@ -9516,25 +10231,96 @@ function SymptomModal({ visible, onClose, onSave, t }) {
   );
 }
 
-function PaywallModal({ visible, onClose, onUpgrade, reason, t }) {
+function PaywallModal({ visible, onClose, onPremium, reason, lang, t }) {
   const [plan, setPlan] = useState('annual');
+  // Packages come from the store: Apple and Google require the price shown here to be
+  // their own price for this user's country, not a number typed into the app.
+  const [plans, setPlans] = useState(null);
+  const [loadingPlans, setLoadingPlans] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);   // inline message: failure, or nothing to restore
+  const unavailable = storeUnavailableReason();
+
   // Contextual headline based on what the user just tried to do
   const headlines = {
     reintro: t('paywall_headline_reintro'),
     recipes: t('paywall_headline_recipes'),
     history: t('paywall_headline_history'),
     export: t('paywall_headline_export'),
-    scan: t('paywall_headline_scan'),
+    elimDone: t('paywall_headline_elimdone'),
+    pattern: t('paywall_headline_pattern'),
+    level: t('paywall_headline_level'),
   };
   const subs = {
     reintro: t('paywall_sub_reintro'),
     recipes: t('paywall_sub_recipes'),
     history: t('paywall_sub_history'),
     export: t('paywall_sub_export'),
-    scan: t('paywall_sub_scan'),
+    elimDone: t('paywall_sub_elimdone'),
+    pattern: t('paywall_sub_pattern'),
+    level: t('paywall_sub_level'),
   };
   const headline = headlines[reason] || t('paywall_headline_default');
   const sub = subs[reason] || t('paywall_sub_default');
+
+  // Ask the store for its prices each time the paywall opens.
+  useEffect(() => {
+    if (!visible) { setNotice(null); setBusy(false); return; }
+    let cancelled = false;
+    setLoadingPlans(true);
+    getPremiumPlans().then((p) => {
+      if (cancelled) return;
+      setPlans(p);
+      if (p && !p.annual) setPlan('monthly');
+      setLoadingPlans(false);
+    });
+    return () => { cancelled = true; };
+  }, [visible]);
+
+  const selected = plans ? (plan === 'annual' ? plans.annual : plans.monthly) : null;
+  const canBuy = !unavailable && !!selected && !busy;
+
+  const buy = async () => {
+    if (!canBuy) return;
+    setNotice(null); setBusy(true);
+    const res = await buyPlan(selected);
+    setBusy(false);
+    if (res.premium) { onPremium(res.info); return; }
+    // A cancelled purchase is the user changing their mind — say nothing.
+    if (!res.cancelled) setNotice(t('paywall_purchase_failed'));
+  };
+
+  const restore = async () => {
+    if (busy) return;
+    setNotice(null); setBusy(true);
+    const res = await restorePremium();
+    setBusy(false);
+    if (res.premium) { onPremium(res.info); return; }
+    setNotice(res.ok ? t('paywall_restore_none') : t('paywall_restore_failed'));
+  };
+
+  // One plan row, priced by the store.
+  const planRow = (key, pkg, badge) => {
+    const chosen = plan === key;
+    const perMonth = pkg.product.pricePerMonthString;
+    return (
+      <TouchableOpacity key={key} onPress={() => setPlan(key)} disabled={busy} accessibilityRole="radio" accessibilityState={{ selected: chosen, disabled: busy }} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 2, borderColor: chosen ? '#4e7d4e' : '#c4cec4', backgroundColor: chosen ? '#f5faf5' : 'white', marginBottom: 8 }}>
+        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: chosen ? '#4e7d4e' : '#c0d0c0', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+          {chosen && <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4e7d4e' }} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700' }}>{t(key === 'annual' ? 'annual' : 'monthly')}</Text>
+            {badge && <View style={{ backgroundColor: '#4e7d4e', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}><Text style={{ fontSize: 9, color: 'white', fontWeight: '700' }}>{badge}</Text></View>}
+          </View>
+          <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>
+            {pkg.product.priceString}
+            {key === 'annual' && perMonth ? ` · ${t('paywall_per_month', { price: perMonth })}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -9575,35 +10361,62 @@ function PaywallModal({ visible, onClose, onUpgrade, reason, t }) {
               </Text>
             </View>
 
-            <TouchableOpacity onPress={() => setPlan('annual')} accessibilityRole="radio" accessibilityState={{ selected: plan === 'annual' }} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 2, borderColor: plan === 'annual' ? '#4e7d4e' : '#c4cec4', backgroundColor: plan === 'annual' ? '#f5faf5' : 'white', marginBottom: 8 }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: plan === 'annual' ? '#4e7d4e' : '#c0d0c0', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                {plan === 'annual' && <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4e7d4e' }} />}
+            {/* Plans, the store's own prices — or why they cannot be shown. */}
+            {unavailable ? (
+              <View style={{ backgroundColor: '#fffbf0', borderWidth: 1, borderColor: '#f0e0b0', borderRadius: 12, padding: 14 }}>
+                <Text style={{ fontSize: 13, color: '#6b5a2a', lineHeight: 19 }}>
+                  {unavailable === 'expo_go' ? t('paywall_store_dev') : t('paywall_store_unavailable')}
+                </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('annual')}</Text>
-                  <View style={{ backgroundColor: '#4e7d4e', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}><Text style={{ fontSize: 9, color: 'white', fontWeight: '700' }}>{t('paywall_best_badge')}</Text></View>
-                </View>
-                <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('paywall_annual_price')}</Text>
+            ) : loadingPlans ? (
+              <View accessibilityLabel={t('paywall_loading_prices')} accessible>
+                <Skeleton height={62} radius={14} style={{ marginBottom: 8 }} />
+                <Skeleton height={62} radius={14} />
               </View>
-            </TouchableOpacity>
+            ) : !plans ? (
+              <View style={{ backgroundColor: '#fffbf0', borderWidth: 1, borderColor: '#f0e0b0', borderRadius: 12, padding: 14 }}>
+                <Text style={{ fontSize: 13, color: '#6b5a2a', lineHeight: 19 }}>{t('paywall_store_unavailable')}</Text>
+              </View>
+            ) : (
+              <>
+                {plans.annual && planRow('annual', plans.annual, t('paywall_best_badge'))}
+                {plans.monthly && planRow('monthly', plans.monthly, null)}
+              </>
+            )}
 
-            <TouchableOpacity onPress={() => setPlan('monthly')} accessibilityRole="radio" accessibilityState={{ selected: plan === 'monthly' }} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 2, borderColor: plan === 'monthly' ? '#4e7d4e' : '#c4cec4', backgroundColor: plan === 'monthly' ? '#f5faf5' : 'white' }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: plan === 'monthly' ? '#4e7d4e' : '#c0d0c0', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                {plan === 'monthly' && <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#4e7d4e' }} />}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('monthly')}</Text>
-                <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('paywall_monthly_price')}</Text>
-              </View>
-            </TouchableOpacity>
+            {canBuy && (
+              <>
+                <TouchableOpacity style={[s.btnPrimary, { width: '100%', marginTop: 20, opacity: busy ? 0.6 : 1 }]} onPress={buy} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy }}>
+                  {busy
+                    ? <ActivityIndicator color="white" />
+                    : <Text style={s.btnPrimaryText}>{t('paywall_trial_btn')}</Text>}
+                </TouchableOpacity>
+                {/* Apple and Google both require the renewal terms next to the button. */}
+                <Text style={{ fontSize: 11, color: '#647264', marginTop: 10, textAlign: 'center', lineHeight: 16 }}>
+                  {t('paywall_renew_note', { store: STORE_NAME })}
+                </Text>
+              </>
+            )}
 
-            <TouchableOpacity style={[s.btnPrimary, { width: '100%', marginTop: 20 }]} onPress={onUpgrade}>
-              <Text style={s.btnPrimaryText}>{t('paywall_trial_btn')}</Text>
-            </TouchableOpacity>
-            <Text style={{ fontSize: 11, color: '#647264', marginTop: 10, textAlign: 'center', lineHeight: 16 }}>
-              {t('paywall_trial_note', { price: plan === 'annual' ? t('paywall_annual_price') : t('paywall_monthly_price') })}
-            </Text>
+            {notice && (
+              <Text style={{ fontSize: 12, color: '#a03030', marginTop: 12, textAlign: 'center', lineHeight: 18 }}>{notice}</Text>
+            )}
+
+            {!unavailable && (
+              <TouchableOpacity onPress={restore} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy }} style={{ marginTop: 16, alignItems: 'center' }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('paywall_restore')}</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Required links: subscription terms and privacy policy. */}
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 14 }}>
+              <TouchableOpacity onPress={() => Linking.openURL(legalUrl('terms', lang)).catch(() => {})} accessibilityRole="link">
+                <Text style={{ fontSize: 11, color: '#647264', textDecorationLine: 'underline' }}>{t('settings_terms')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => Linking.openURL(legalUrl('privacy', lang)).catch(() => {})} accessibilityRole="link">
+                <Text style={{ fontSize: 11, color: '#647264', textDecorationLine: 'underline' }}>{t('settings_privacy')}</Text>
+              </TouchableOpacity>
+            </View>
             <View style={{ height: 30 }} />
           </View>
         </ScrollView>
@@ -9629,7 +10442,7 @@ function friendlyAuthError(err, t) {
 
 // Full-screen confirmation shown after a successful sign-up: Flora springs in
 // (on top of her own breathe/blink) and we tell the user to check their inbox.
-function AuthSentScreen({ email, variant = 'signup', onBackToLogin, onClose, t }) {
+function AuthSentScreen({ email, variant = 'signup', onBackToLogin, onContinue, continueBusy, continueError, onClose, t }) {
   const enter = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.spring(enter, { toValue: 1, friction: 6, tension: 55, useNativeDriver: true }).start();
@@ -9652,9 +10465,21 @@ function AuthSentScreen({ email, variant = 'signup', onBackToLogin, onClose, t }
         </Animated.View>
       </View>
       <View style={{ padding: 20 }}>
-        <TouchableOpacity onPress={onBackToLogin} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch' }]}>
-          <Text style={s.btnPrimaryText}>{t('auth_back_to_login')}</Text>
-        </TouchableOpacity>
+        {onContinue ? (
+          <>
+            {continueError ? <Text style={{ fontSize: 13, color: '#a03030', textAlign: 'center', marginBottom: 10 }}>{continueError}</Text> : null}
+            <TouchableOpacity onPress={onContinue} disabled={continueBusy} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch', opacity: continueBusy ? 0.6 : 1 }]}>
+              {continueBusy ? <ActivityIndicator color="#ffffff" /> : <Text style={s.btnPrimaryText}>{t('auth_confirmed_continue')}</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onBackToLogin} accessibilityRole="button" style={{ marginTop: 14, alignItems: 'center' }}>
+              <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_back_to_login')}</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <TouchableOpacity onPress={onBackToLogin} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch' }]}>
+            <Text style={s.btnPrimaryText}>{t('auth_back_to_login')}</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -9665,11 +10490,21 @@ function AuthSentScreen({ email, variant = 'signup', onBackToLogin, onClose, t }
 // success is handled by the App's onAuthStateChange listener (toast + ownerId
 // backfill), so on success we simply close.
 function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
+  // One screen for both cases: the user types an email and a password, and the app
+  // works out whether that address already has an account (see submit). 'reset' is
+  // the only other screen. We never ask the backend "does this email exist" — that
+  // question, answerable by anyone holding the app's public key, would leak who has
+  // a gut-health account.
+  const [mode, setMode] = useState('auth');     // 'auth' | 'reset' | 'newpw'
+  // The account screen asks for the email alone first, then for a password — either
+  // "enter yours" or "choose one", depending on what email_has_account says.
+  // `known` is null when we could not find out (the SQL function isn't installed, or
+  // the call failed); the password step then handles both cases on its own.
+  const [step, setStep] = useState('email');    // 'email' | 'password'
+  const [known, setKnown] = useState(null);     // true = address has an account
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');   // signup: confirm-password field
-  const [showPw, setShowPw] = useState(false);  // eye toggle for password fields
+  const [showPw, setShowPw] = useState(false);  // eye toggle for the password field
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(''); // success message (reset sent)
@@ -9679,38 +10514,135 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
   // Reset transient state whenever the modal is opened or closed. On open, honor
   // the requested starting mode (e.g. nudges open straight on "Create account").
   useEffect(() => {
-    if (visible) { setMode(initialMode || 'login'); }
-    else { setMode('login'); setEmail(''); setPassword(''); setConfirm(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
+    // Callers still ask for 'signup' or 'login'; both now land on the same screen.
+    if (visible) { setMode(initialMode === 'reset' || initialMode === 'newpw' ? initialMode : 'auth'); setStep('email'); setKnown(null); }
+    else { setMode('auth'); setStep('email'); setKnown(null); setEmail(''); setPassword(''); setShowPw(false); setError(''); setNotice(''); setSentEmail(''); setBusy(false); }
   }, [visible]);
-  useEffect(() => { setError(''); setNotice(''); setConfirm(''); setShowPw(false); setSentEmail(''); }, [mode]);
+  useEffect(() => { setError(''); setNotice(''); setShowPw(false); setSentEmail(''); }, [mode]);
 
   // If the user signs in successfully, the App listener fires and we close.
-  useEffect(() => { if (visible && user) onClose(); }, [user, visible]);
+  useEffect(() => { if (visible && user && mode !== 'newpw') onClose(); }, [user, visible, mode]);
+
+  // After sign-up, the confirmation link opens in the browser, which can't sign
+  // the app in. So we keep the new password in memory (never stored) and sign in
+  // with it once the user is back: on a tap, or automatically when the app returns
+  // to the foreground.
+  const [continueBusy, setContinueBusy] = useState(false);
+  const [continueError, setContinueError] = useState('');
+  const pendingLoginRef = useRef(null);
+  useEffect(() => { if (!visible || !sentEmail) pendingLoginRef.current = null; }, [visible, sentEmail]);
+  const signInAfterConfirm = async (silent) => {
+    const creds = pendingLoginRef.current;
+    if (!creds) return;
+    if (!silent) { setContinueBusy(true); setContinueError(''); }
+    try {
+      const { error: err } = await supabase.auth.signInWithPassword(creds);
+      if (err && !silent) setContinueError(friendlyAuthError(err, t));
+    } catch (e) {
+      if (!silent) setContinueError(friendlyAuthError(e, t));
+    } finally {
+      if (!silent) setContinueBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!visible || !sentEmail || sentVariant !== 'signup') return;
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') signInAfterConfirm(true); });
+    return () => sub.remove();
+  }, [visible, sentEmail, sentVariant]);
 
   const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+
+  // Step 1. Ask whether this address already has an account, then show the right
+  // second step. If the question cannot be answered we still go on — `known` stays
+  // null and the password step covers both cases.
+  const continueWithEmail = async () => {
+    const em = email.trim();
+    setError(''); setNotice('');
+    if (!emailOk(em)) { setError(t('auth_err_email')); return; }
+    setBusy(true);
+    try {
+      const { data, error: err } = await supabase.rpc('email_has_account', { check_email: em });
+      if (err) {
+        console.warn('[gutly] email_has_account unavailable:', err.message);
+        setKnown(null);
+      } else {
+        setKnown(data === true);
+      }
+    } catch (e) {
+      console.warn('[gutly] email_has_account failed:', e && e.message);
+      setKnown(null);
+    } finally {
+      setBusy(false);
+      setStep('password');
+    }
+  };
 
   const submit = async () => {
     const em = email.trim();
     setError(''); setNotice('');
+    if (mode === 'newpw') {
+      // The recovery link already established the session; this just sets the password.
+      if (!password) { setError(t('auth_err_empty')); return; }
+      if (password.length < 6) { setError(t('auth_err_password_short')); return; }
+      setBusy(true);
+      try {
+        const { error: err } = await supabase.auth.updateUser({ password });
+        if (err) { setError(friendlyAuthError(err, t)); return; }
+        setNotice(t('auth_pw_updated'));
+        setTimeout(onClose, 1400);
+      } catch (e) {
+        setError(friendlyAuthError(e, t));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!emailOk(em)) { setError(t('auth_err_email')); return; }
     if (mode !== 'reset') {
       if (!password) { setError(t('auth_err_empty')); return; }
       if (password.length < 6) { setError(t('auth_err_password_short')); return; }
     }
-    if (mode === 'signup' && password !== confirm) { setError(t('auth_err_mismatch')); return; }
     setBusy(true);
     try {
-      if (mode === 'login') {
+      if (mode === 'auth' && known === true) {
+        // Known address: this is a sign-in, and a failure here is a wrong password.
         const { error: err } = await supabase.auth.signInWithPassword({ email: em, password });
+        if (err) {
+          setError(/invalid login credentials/i.test(err.message || '')
+            ? t('auth_err_wrong_password')
+            : friendlyAuthError(err, t));
+        }
+        return;   // success → the App listener closes the modal
+      } else if (mode === 'auth') {
+        // New address, or we could not find out. Registering also tells us if it was
+        // taken after all (someone could have signed up between the two steps), so
+        // this one path is correct either way.
+        const { data, error: err } = await supabase.auth.signUp({ email: em, password });
+        const taken = (err && /already registered|already been registered|user already exists/i.test(err.message || ''))
+          || (!err && data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
+        if (taken) {
+          // Known address: treat what they typed as their existing password.
+          const { error: signInErr } = await supabase.auth.signInWithPassword({ email: em, password });
+          if (signInErr) {
+            setError(/invalid login credentials/i.test(signInErr.message || '')
+              ? t('auth_err_wrong_password')
+              : friendlyAuthError(signInErr, t));
+            return;
+          }
+          return;   // success → the App listener closes the modal
+        }
         if (err) { setError(friendlyAuthError(err, t)); return; }
-        // success → App listener closes the modal
-      } else if (mode === 'signup') {
-        const { error: err } = await supabase.auth.signUp({ email: em, password });
-        if (err) { setError(friendlyAuthError(err, t)); return; }
+        // New account. With email confirmation off we are already signed in.
+        if (data && data.session) return;
+        pendingLoginRef.current = { email: em, password };
+        setContinueError('');
         setSentVariant('signup'); setSentEmail(em); // show the full-screen confirmation with Flora
       } else {
         // reset: always succeed-looking so we don't reveal which emails exist
-        await supabase.auth.resetPasswordForEmail(em);
+        // Without a redirect back into the app the link opens a web page, and the
+        // password can never actually be changed. Linking.createURL gives the right
+        // form for a build (gutly://reset) and for Expo Go (exp://…/--/reset).
+        await supabase.auth.resetPasswordForEmail(em, { redirectTo: ExpoLinking.createURL('reset') });
         setSentVariant('reset'); setSentEmail(em);
       }
     } catch (e) {
@@ -9720,9 +10652,25 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
     }
   };
 
-  const title = mode === 'signup' ? t('auth_title_signup') : mode === 'reset' ? t('auth_title_reset') : t('auth_title_login');
-  const subtitle = mode === 'signup' ? t('auth_sub_signup') : mode === 'reset' ? t('auth_sub_reset') : t('auth_sub_login');
-  const cta = mode === 'signup' ? t('sign_up') : mode === 'reset' ? t('auth_send_reset') : t('sign_in');
+  const atEmailStep = mode === 'auth' && step === 'email';
+  const title = mode === 'newpw' ? t('auth_title_newpw')
+    : mode === 'reset' ? t('auth_title_reset')
+    : atEmailStep ? t('auth_title_any')
+    : known === true ? t('auth_title_login')
+    : known === false ? t('auth_title_signup')
+    : t('auth_title_any');
+  const subtitle = mode === 'newpw' ? t('auth_sub_newpw')
+    : mode === 'reset' ? t('auth_sub_reset')
+    : atEmailStep ? t('auth_sub_email_step')
+    : known === true ? t('auth_sub_login')
+    : known === false ? t('auth_sub_signup')
+    : t('auth_sub_any');
+  const cta = mode === 'newpw' ? t('auth_save_password')
+    : mode === 'reset' ? t('auth_send_reset')
+    : atEmailStep ? t('continue')
+    : known === true ? t('sign_in')
+    : known === false ? t('sign_up')
+    : t('continue');
   const inputStyle = { backgroundColor: '#f0f4f0', borderRadius: 12, padding: 14, fontSize: 16, marginTop: 6 };
 
   // A password input with a show/hide eye button. Called as a function (not a
@@ -9754,7 +10702,7 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaViewSC style={{ flex: 1, backgroundColor: '#fafbfa' }}>
         {sentEmail ? (
-          <AuthSentScreen email={sentEmail} variant={sentVariant} onClose={onClose} onBackToLogin={() => { setSentEmail(''); setMode('login'); }} t={t} />
+          <AuthSentScreen email={sentEmail} variant={sentVariant} onClose={onClose} onBackToLogin={() => { setSentEmail(''); setMode('auth'); }} onContinue={sentVariant === 'signup' ? () => signInAfterConfirm(false) : null} continueBusy={continueBusy} continueError={continueError} t={t} />
         ) : (
         <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: '#f0f4f0' }}>
@@ -9767,28 +10715,38 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
             <Text style={{ fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 8 }}>{title}</Text>
             <Text style={{ fontSize: 14, color: '#6b7a6b', textAlign: 'center', marginTop: 6, lineHeight: 20 }}>{subtitle}</Text>
 
-            <View style={{ marginTop: 24 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#3d4a3d' }}>{t('auth_email')}</Text>
-              <TextInput
-                value={email} onChangeText={setEmail}
-                accessibilityLabel={t('auth_email')} placeholder={t('auth_email_ph')} placeholderTextColor="#9aa89a"
-                autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress"
-                editable={!busy} style={inputStyle}
-              />
-            </View>
+            {mode === 'newpw' ? null : mode !== 'reset' && step === 'password' ? (
+              // The address is settled; show it back with a way to correct it.
+              <View style={{ marginTop: 24, flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#3d4a3d' }}>{t('auth_email')}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: 16, color: THEME.ink, marginTop: 6 }}>{email.trim()}</Text>
+                </View>
+                <TouchableOpacity onPress={() => { setStep('email'); setKnown(null); setPassword(''); setError(''); }} accessibilityRole="button" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('auth_change_email')}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={{ marginTop: 24 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#3d4a3d' }}>{t('auth_email')}</Text>
+                <TextInput
+                  value={email} onChangeText={setEmail}
+                  accessibilityLabel={t('auth_email')} placeholder={t('auth_email_ph')} placeholderTextColor="#9aa89a"
+                  autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress"
+                  editable={!busy} returnKeyType="go" onSubmitEditing={mode === 'reset' ? submit : continueWithEmail}
+                  style={inputStyle}
+                />
+              </View>
+            )}
 
-            {mode !== 'reset' && pwField({
-              label: t('auth_password'), value: password, onChange: setPassword,
-              ph: t('auth_password_ph'), tc: mode === 'signup' ? 'newPassword' : 'password',
-              onSubmit: mode === 'signup' ? undefined : submit, returnKey: mode === 'signup' ? 'next' : 'go',
-            })}
-            {mode === 'signup' && pwField({
-              label: t('auth_confirm_password'), value: confirm, onChange: setConfirm,
-              ph: t('auth_confirm_password_ph'), tc: 'newPassword',
+            {(mode === 'newpw' || (mode === 'auth' && step === 'password')) && pwField({
+              label: (mode === 'newpw' || known === false) ? t('auth_password_new') : t('auth_password'),
+              value: password, onChange: setPassword,
+              ph: t('auth_password_ph'), tc: (mode === 'newpw' || known === false) ? 'newPassword' : 'password',
               onSubmit: submit, returnKey: 'go',
             })}
 
-            {mode === 'login' && (
+            {mode === 'auth' && step === 'password' && known !== false && (
               <TouchableOpacity onPress={() => setMode('reset')} accessibilityRole="button" style={{ alignSelf: 'flex-end', marginTop: 10 }}>
                 <Text style={{ fontSize: 13, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_forgot')}</Text>
               </TouchableOpacity>
@@ -9797,22 +10755,12 @@ function AuthModal({ visible, onClose, initialMode, user, onSignOut, t }) {
             {!!error && <Text style={{ color: '#a03030', fontSize: 13, marginTop: 14, textAlign: 'center' }}>{error}</Text>}
             {!!notice && <Text style={{ color: '#2d6a2d', fontSize: 13, marginTop: 14, textAlign: 'center', lineHeight: 19 }}>{notice}</Text>}
 
-            <TouchableOpacity onPress={submit} disabled={busy} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 20 }, busy && { backgroundColor: '#c0d0c0' }]}>
+            <TouchableOpacity onPress={atEmailStep ? continueWithEmail : submit} disabled={busy} accessibilityRole="button" style={[s.btnPrimary, { alignSelf: 'stretch', marginTop: 20 }, busy && { backgroundColor: '#c0d0c0' }]}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnPrimaryText}>{cta}</Text>}
             </TouchableOpacity>
 
-            {mode === 'login' && (
-              <TouchableOpacity onPress={() => setMode('signup')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
-                <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_to_signup')}</Text>
-              </TouchableOpacity>
-            )}
-            {mode === 'signup' && (
-              <TouchableOpacity onPress={() => setMode('login')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
-                <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_to_login')}</Text>
-              </TouchableOpacity>
-            )}
             {mode === 'reset' && (
-              <TouchableOpacity onPress={() => setMode('login')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
+              <TouchableOpacity onPress={() => setMode('auth')} accessibilityRole="button" style={{ marginTop: 18, alignItems: 'center' }}>
                 <Text style={{ fontSize: 14, color: '#4e7d4e', fontWeight: '600' }}>{t('auth_back_to_login')}</Text>
               </TouchableOpacity>
             )}
@@ -9887,9 +10835,11 @@ function SettingSelect({ label, sub, options, selectedIds, onToggle, multi = fal
   );
 }
 
-function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, onResetApp, onSeedDemo, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, syncing, lastSync, onSync, t }) {
+function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverride, profile, setProfile, isPremium, onUpgrade, onExport, langPref, setLangPref, lang, onResetApp, onSeedDemo, onResetUpsells, onTogglePremium, onPreviewLevelUp, customFoods, onUpdateCustomFood, onDeleteCustomFood, user, onOpenAccount, onSignOut, onDeleteAccount, onRestore, manageUrl, consent, onWithdrawConsent, syncing, lastSync, onSync, t }) {
   const [confirmReset, setConfirmReset] = useState(false);
-  useEffect(() => { if (!visible) setConfirmReset(false); }, [visible]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  useEffect(() => { if (!visible) { setConfirmReset(false); setConfirmDelete(false); } }, [visible]);
   const [editPhase, setEditPhase] = useState(currentPhase);
   const [weekInput, setWeekInput] = useState('1');
   useEffect(() => { setEditPhase(currentPhase); }, [currentPhase, visible]);
@@ -9933,19 +10883,28 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                 <TouchableOpacity onPress={onSignOut} accessibilityRole="button" style={[s.btnSecondary, { marginTop: 12 }]}>
                   <Text style={{ fontSize: 14, fontWeight: '600', color: '#4e7d4e' }}>{t('sign_out')}</Text>
                 </TouchableOpacity>
+                {confirmDelete ? (
+                  <View style={{ marginTop: 12 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#a03030' }}>{t('account_delete_title')}</Text>
+                    <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 4, marginBottom: 12, lineHeight: 18 }}>{t('account_delete_body')}</Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity onPress={() => setConfirmDelete(false)} accessibilityRole="button" style={[s.btnSecondary, { flex: 1 }]}><Text style={s.btnSecondaryText}>{t('cancel')}</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={onDeleteAccount} accessibilityRole="button" style={{ flex: 1, backgroundColor: '#c85050', borderRadius: 16, padding: 16, alignItems: 'center' }}><Text style={{ color: 'white', fontSize: 14, fontWeight: '600' }}>{t('account_delete_confirm')}</Text></TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity onPress={() => setConfirmDelete(true)} accessibilityRole="button" style={{ marginTop: 14, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#a03030' }}>{t('account_delete')}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               <View style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0 }]}>
                 <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('account')}</Text>
                 <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2, marginBottom: 14 }}>{t('account_sub')}</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <TouchableOpacity onPress={() => onOpenAccount('login')} accessibilityRole="button" style={[s.btnSecondary, { flex: 1 }]}>
-                    <Text style={s.btnSecondaryText}>{t('sign_in')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => onOpenAccount('signup')} accessibilityRole="button" style={[s.btnPrimary, { flex: 1, marginTop: 0 }]}>
-                    <Text style={s.btnPrimaryText}>{t('sign_up')}</Text>
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity onPress={() => onOpenAccount('auth')} accessibilityRole="button" style={[s.btnPrimary, { marginTop: 0 }]}>
+                  <Text style={s.btnPrimaryText}>{t('auth_cta_account')}</Text>
+                </TouchableOpacity>
               </View>
             )}
             {isPremium ? (
@@ -9959,6 +10918,11 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                     <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('settings_premium_active_sub')}</Text>
                   </View>
                 </View>
+                {manageUrl && (
+                  <TouchableOpacity onPress={() => Linking.openURL(manageUrl).catch(() => {})} accessibilityRole="link" style={{ marginTop: 14, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('settings_manage_sub')}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               <TouchableOpacity onPress={() => { onClose(); setTimeout(onUpgrade, 250); }} style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0 }]}>
@@ -9967,10 +10931,15 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                     <Text style={{ fontSize: 20 }}>🌱</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('upgrade_premium')}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('upgrade')}</Text>
                     <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 2 }}>{t('settings_premium_sub')}</Text>
                   </View>
                 </View>
+              </TouchableOpacity>
+            )}
+            {!isPremium && isStoreAvailable() && (
+              <TouchableOpacity onPress={onRestore} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 10 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#4e7d4e' }}>{t('settings_restore')}</Text>
               </TouchableOpacity>
             )}
             <View style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0, padding: 16, overflow: 'hidden' }]}>
@@ -10086,6 +11055,7 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                 <TouchableOpacity onPress={() => onPreviewLevelUp({ level: 13, complete: true })} style={[s.btnSecondary, { flex: 1, paddingVertical: 12 }]}><Text style={s.btnSecondaryText}>🎉 Colony complete</Text></TouchableOpacity>
               </View>
               <TouchableOpacity onPress={onTogglePremium} style={[s.btnSecondary, { paddingVertical: 12 }]}><Text style={s.btnSecondaryText}>Toggle Premium · now {isPremium ? 'ON' : 'OFF'}</Text></TouchableOpacity>
+              <TouchableOpacity onPress={onResetUpsells} style={[s.btnSecondary, { paddingVertical: 12, marginTop: 8 }]}><Text style={s.btnSecondaryText}>Clear upsell history (lets a milestone fire again)</Text></TouchableOpacity>
             </View>
             )}
 
@@ -10130,10 +11100,33 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
               </Text>
             </View>
 
+            {consent && (
+              <View style={[s.cardFilled, { backgroundColor: '#f5faf5', marginHorizontal: 0 }]}>
+                <Text style={{ fontSize: 15, fontWeight: '700' }}>{t('consent_settings_title')}</Text>
+                <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 4, lineHeight: 18 }}>
+                  {t('consent_settings_given', { date: formatConsentDate(consent.grantedAt, lang) })}
+                </Text>
+                {confirmWithdraw ? (
+                  <View style={{ marginTop: 12 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#a03030' }}>{t('consent_withdraw_title')}</Text>
+                    <Text style={{ fontSize: 12, color: '#6b7a6b', marginTop: 4, marginBottom: 12, lineHeight: 18 }}>{t('consent_withdraw_body')}</Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity onPress={() => setConfirmWithdraw(false)} accessibilityRole="button" style={[s.btnSecondary, { flex: 1 }]}><Text style={s.btnSecondaryText}>{t('cancel')}</Text></TouchableOpacity>
+                      <TouchableOpacity onPress={onWithdrawConsent} accessibilityRole="button" style={{ flex: 1, backgroundColor: '#c85050', borderRadius: 16, padding: 16, alignItems: 'center' }}><Text style={{ color: 'white', fontSize: 14, fontWeight: '600' }}>{t('consent_withdraw_confirm')}</Text></TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity onPress={() => setConfirmWithdraw(true)} accessibilityRole="button" style={{ marginTop: 14, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#a03030' }}>{t('consent_withdraw')}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
             <View style={[s.cardOutlined, { marginHorizontal: 0, marginTop: 16, paddingVertical: 4 }]}>
               {[
-                { label: t('settings_terms'), url: 'https://gutly.app/terms' },
-                { label: t('settings_privacy'), url: 'https://gutly.app/privacy' },
+                { label: t('settings_terms'), url: legalUrl('terms', lang) },
+                { label: t('settings_privacy'), url: legalUrl('privacy', lang) },
               ].map((row, i) => (
                 <TouchableOpacity key={row.label} onPress={() => Linking.openURL(row.url).catch(() => {})} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: '#f0f4f0' }}>
                   <Text style={{ flex: 1, fontSize: 14, color: THEME.ink }}>{row.label}</Text>
@@ -10141,7 +11134,7 @@ function SettingsModal({ visible, onClose, currentPhase, phaseStartDate, onOverr
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={{ fontSize: 11, color: '#647264', textAlign: 'center', marginTop: 14 }}>GutBloom v1.0.0</Text>
+            <Text style={{ fontSize: 11, color: '#647264', textAlign: 'center', marginTop: 14 }}>{`GutBloom v${Constants.expoConfig?.version || '1.0.0'}`}</Text>
           </View>
         </ScrollView>
       </SafeAreaViewSC>
@@ -10757,9 +11750,35 @@ function ExportModal({ visible, onClose, report, t }) {
   const [shared, setShared] = useState(false);
   useEffect(() => { if (visible) setShared(false); }, [visible]);
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+
+  // The paywall sells "a clean PDF", so this makes one: the report is printed to a
+  // file and handed to the system share sheet, which is what lets it reach a doctor
+  // by mail or messenger. Falls back to sharing the text if printing is unavailable.
+  const doPdf = async () => {
+    setPdfError(''); setPdfBusy(true);
+    try {
+      const { uri } = await Print.printToFileAsync({
+        html: doctorReportHtml(report, t('export_modal_title')),
+      });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: t('export_modal_title') });
+      } else {
+        await Share.share({ url: uri, title: t('export_modal_title') });
+      }
+      setShared(true);
+    } catch (e) {
+      console.warn('[gutly] pdf export failed:', e && e.message);
+      setPdfError(t('export_pdf_failed'));
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const doShare = async () => {
     try {
-      await Share.share({ message: report, title: 'GutBloom Health Summary' });
+      await Share.share({ message: report, title: `GutBloom — ${t('export_modal_title')}` });
       setShared(true);
     } catch (e) {
       // user cancelled or share unavailable — no-op
@@ -10788,8 +11807,14 @@ function ExportModal({ visible, onClose, report, t }) {
             <View style={{ backgroundColor: 'white', borderRadius: 14, borderWidth: 1, borderColor: '#c4cec4', padding: 14 }}>
               <Text style={{ fontSize: 11, color: '#4a5a4a', lineHeight: 17, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' }}>{report}</Text>
             </View>
-            <TouchableOpacity onPress={doShare} style={s.btnPrimary}>
-              <Text style={s.btnPrimaryText}>{shared ? t('export_share_again') : t('export_share')}</Text>
+            <TouchableOpacity onPress={doPdf} disabled={pdfBusy} accessibilityRole="button" accessibilityState={{ disabled: pdfBusy }} style={[s.btnPrimary, pdfBusy && { backgroundColor: '#c0d0c0' }]}>
+              {pdfBusy
+                ? <ActivityIndicator color="#fff" />
+                : <Text style={s.btnPrimaryText}>{t('export_pdf')}</Text>}
+            </TouchableOpacity>
+            {!!pdfError && <Text style={{ color: '#a03030', fontSize: 12, marginTop: 10, textAlign: 'center' }}>{pdfError}</Text>}
+            <TouchableOpacity onPress={doShare} accessibilityRole="button" style={[s.btnSecondary, { marginTop: 10 }]}>
+              <Text style={s.btnSecondaryText}>{shared ? t('export_share_again') : t('export_share_text')}</Text>
             </TouchableOpacity>
             {shared && (
               <Text style={{ fontSize: 12, color: '#2d6a2d', textAlign: 'center', marginTop: 10 }}>
